@@ -605,7 +605,12 @@ export async function deleteSnapshot(id: number): Promise<void> {
     );
   }
 
-  if (row) db.query("DELETE FROM snapshots WHERE id = ?").run(id);
+  if (row) {
+    db.transaction(() => {
+      db.query("UPDATE publish_log SET snapshot_id = NULL WHERE snapshot_id = ?").run(id);
+      db.query("DELETE FROM snapshots WHERE id = ?").run(id);
+    })();
+  }
 }
 
 const DAILY_RETENTION_DAYS = 30;

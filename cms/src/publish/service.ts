@@ -245,7 +245,8 @@ export async function publish(author: string): Promise<PublishLogRow> {
 
   try {
     // Step 1: Create snapshot
-    await createSnapshot("Antes de publicar", author, { automatic: true });
+    const snapshot = await createSnapshot("Antes de publicar", author, { automatic: true });
+    db.query("UPDATE publish_log SET snapshot_id = ? WHERE id = ?").run(snapshot.id, logId);
 
     // Step 2: Copy JSON files to landing/src/data/
     await mkdir(config.landingDataDir, { recursive: true });
