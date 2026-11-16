@@ -9,7 +9,7 @@ import {
   normalizeCode,
   type Certificate,
 } from '../../src/lib/certificate-crypto';
-import { distinctionOf } from '../../src/lib/certificate-distinction';
+import { medalOf } from '../../src/lib/certificate-distinction';
 
 const certificate: Certificate = {
   contest: 'Desafío de prueba',
@@ -97,38 +97,35 @@ describe('U-CRIP: certificados CMS → sitio', () => {
   });
 });
 
-describe('U-DIST: distinción', () => {
-  for (const rank of [1, 2, 3])
-    test(`puesto ${rank}: excelencia`, () => {
-      expect(distinctionOf({ ...certificate, rank, rankOf: 100 })).toEqual({
-        kind: 'podium',
-        rank,
-      });
-    });
-  test('mérito en el límite del 10 %', () => {
-    expect(distinctionOf({ ...certificate, rank: 10, rankOf: 100 })).toEqual({ kind: 'merit' });
-    expect(distinctionOf({ ...certificate, rank: 11, rankOf: 100 })).toEqual({
-      kind: 'participation',
-    });
+describe('U-DIST: medallas', () => {
+  test('usa la medalla que calculó el concurso', () => {
+    for (const medal of ['gold', 'silver', 'bronze', 'honor', 'participation'] as const)
+      expect(medalOf({ ...certificate, rank: 50, rankOf: 100, medal })).toBe(medal);
   });
-  test('redondea hacia arriba categorías no múltiplos de diez', () => {
-    expect(distinctionOf({ ...certificate, rank: 4, rankOf: 31 })).toEqual({ kind: 'merit' });
-    expect(distinctionOf({ ...certificate, rank: 5, rankOf: 31 })).toEqual({
-      kind: 'participation',
-    });
+  test('sin medalla, la calcula por porcentaje del puesto', () => {
+    const at = (rank: number) => medalOf({ ...certificate, score: 10, rank, rankOf: 100 });
+    expect([5, 6, 15, 16, 30, 31, 50, 51].map(at)).toEqual([
+      'gold',
+      'silver',
+      'silver',
+      'bronze',
+      'bronze',
+      'honor',
+      'honor',
+      'participation',
+    ]);
   });
-  test('categorías pequeñas y sin puesto: participación', () => {
-    expect(distinctionOf({ ...certificate, rank: 4, rankOf: 9 })).toEqual({
-      kind: 'participation',
-    });
-    expect(distinctionOf(certificate)).toEqual({ kind: 'participation' });
+  test('categorías pequeñas, puntaje cero y sin puesto: participación', () => {
+    expect(medalOf({ ...certificate, score: 10, rank: 1, rankOf: 9 })).toBe('participation');
+    expect(medalOf({ ...certificate, score: 0, rank: 1, rankOf: 100 })).toBe('participation');
+    expect(medalOf(certificate)).toBe('participation');
   });
-  test('la elección manual prevalece incluso sobre el podio', () => {
-    expect(distinctionOf({ ...certificate, rank: 1, distinction: 'participation' })).toEqual({
-      kind: 'participation',
-    });
-    expect(distinctionOf({ ...certificate, rank: 1, distinction: 'merit' })).toEqual({
-      kind: 'merit',
-    });
+  test('los certificados manuales antiguos se convierten', () => {
+    expect(medalOf({ ...certificate, rank: 1 })).toBe('gold');
+    expect(medalOf({ ...certificate, rank: 3 })).toBe('bronze');
+    expect(medalOf({ ...certificate, rank: 1, distinction: 'participation' })).toBe(
+      'participation'
+    );
+    expect(medalOf({ ...certificate, rank: 1, distinction: 'merit' })).toBe('honor');
   });
 });

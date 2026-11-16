@@ -32,6 +32,7 @@ export type Certificate = {
   questions: number;
   rank: number | null;
   rankOf: number | null;
+  medal?: "gold" | "silver" | "bronze" | "honor" | "participation";
   distinction?: "merit" | "participation";
 };
 

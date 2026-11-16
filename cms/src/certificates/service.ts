@@ -44,6 +44,7 @@ const exportSchema = z.object({
       questions: z.number(),
       rank: z.number().nullable(),
       rankOf: z.number().nullable(),
+      medal: z.enum(['gold', 'silver', 'bronze', 'honor', 'participation']).optional(),
     })
   ),
 });
@@ -62,7 +63,8 @@ const DEPARTMENTS = [
   'beni',
   'pando',
 ] as const;
-const DISTINCTIONS = ['participation', 'merit', '1', '2', '3'] as const;
+const MEDALS = ['gold', 'silver', 'bronze', 'honor', 'participation'] as const;
+type Medal = (typeof MEDALS)[number];
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
 
@@ -110,7 +112,7 @@ const manualSchema = z
       ),
     place: optionalText(120),
     department: z.enum(DEPARTMENTS, { errorMap: () => ({ message: 'Elige el departamento.' }) }),
-    distinction: z.enum(DISTINCTIONS, {
+    distinction: z.enum(MEDALS, {
       errorMap: () => ({ message: 'Elige el tipo de certificado.' }),
     }),
     issuedAt: z
@@ -120,7 +122,7 @@ const manualSchema = z
       .optional(),
   })
   .refine((input) => input.distinction === 'participation' || Boolean(input.category), {
-    message: 'Elige la categoría: los certificados de lugar y de mención la muestran.',
+    message: 'Elige la categoría: las medallas y la mención la muestran.',
   });
 
 type ContestRow = {
@@ -156,8 +158,17 @@ type StoredCertificate = {
   place: string | null;
   department: string | null;
   rank: number | null;
+  medal?: Medal;
   distinction?: 'merit' | 'participation';
 };
+
+const LEGACY_PODIUM: Record<number, Medal> = { 1: 'gold', 2: 'silver', 3: 'bronze' };
+
+function storedMedal(data: StoredCertificate): Medal {
+  if (data.medal) return data.medal;
+  if (data.distinction === 'merit') return 'honor';
+  return (data.rank && LEGACY_PODIUM[data.rank]) || 'participation';
+}
 
 function certificatesDir() {
   return join(config.landingPublicDir, 'certificados');
@@ -201,7 +212,7 @@ export function getCertificatesState() {
       contest: data.contest,
       year: data.year,
       category: data.category,
-      distinction: data.rank ? String(data.rank) : (data.distinction ?? 'participation'),
+      distinction: storedMedal(data),
       createdAt: row.created_at,
     };
   });
@@ -260,8 +271,6 @@ export async function addManualCertificate(raw: unknown, author: string) {
       'El colegio seleccionado no está en el catálogo. Búscalo de nuevo o escribe su nombre.'
     );
   }
-  const podium =
-    input.distinction === '1' || input.distinction === '2' || input.distinction === '3';
   const certificate: StoredCertificate & {
     score: number;
     correct: number;
@@ -280,9 +289,9 @@ export async function addManualCertificate(raw: unknown, author: string) {
     score: 0,
     correct: 0,
     questions: 0,
-    rank: podium ? Number(input.distinction) : null,
+    rank: null,
     rankOf: null,
-    ...(podium ? {} : { distinction: input.distinction as 'merit' | 'participation' }),
+    medal: input.distinction,
   };
 
   const code = uniqueCode();

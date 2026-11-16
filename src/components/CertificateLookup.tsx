@@ -1,21 +1,20 @@
-import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
+import { useEffect, useState, type SyntheticEvent } from "react";
 import QRCode from "qrcode";
 
 import { findCertificates, normalizeCode, type Certificate } from "@/lib/certificate-crypto";
-import { distinctionOf, type Distinction } from "@/lib/certificate-distinction";
+import { medalOf, type Medal } from "@/lib/certificate-distinction";
 
 type Sheet = { name: string; code: string; certificate: Certificate };
 
 export type CertificateLogo = { id: string; src: string; alt: string; height: number };
 
-function ordinal(value: number) {
-  return value === 1 || value === 3 ? `${value}.er` : `${value}.º`;
-}
+const ISSUED_IN = "Cochabamba";
 
 function issuedLabel(certificate: Certificate) {
   const date = certificate.issuedAt ? new Date(certificate.issuedAt) : null;
-  if (!date || Number.isNaN(date.getTime())) return `Otorgado por Bebras Bolivia en ${certificate.year}`;
-  return `Otorgado por Bebras Bolivia el ${date.toLocaleDateString("es-BO", { day: "numeric", month: "long", year: "numeric" })}`;
+  if (!date || Number.isNaN(date.getTime())) return `${ISSUED_IN}, ${certificate.year}`;
+  const day = date.toLocaleDateString("es-BO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/La_Paz" });
+  return `${ISSUED_IN}, ${day}`;
 }
 
 export default function CertificateLookup({ castorSrc, logos }: { castorSrc: string; logos: CertificateLogo[] }) {
@@ -212,174 +211,283 @@ function VerificationQr({ code }: { code: string }) {
   );
 }
 
-const SEAL_COLORS = {
-  1: { fill: "#F8AE31", dark: "#C8861F" },
-  2: { fill: "#B8BFC9", dark: "#7D8693" },
-  3: { fill: "#D08A4E", dark: "#9A5A28" },
-  merit: { fill: "#324C87", dark: "#233561" },
-  participation: { fill: "#1B8F60", dark: "#146E48" },
-} as const;
+type Palette = { slug: string | null; color: string; dark: string };
 
-function rosettePoints(points: number, outer: number, inner: number) {
+const PALETTES: Record<string, Palette> = {
+  Guacamayo: { slug: "guacamayo", color: "#E83B3B", dark: "#A82424" },
+  Capibara: { slug: "capibara", color: "#F8AE31", dark: "#8A5A06" },
+  Titi: { slug: "titi", color: "#1B8F60", dark: "#0F5E3E" },
+  Jucumari: { slug: "jucumari", color: "#17808F", dark: "#0B5560" },
+  Yaguareté: { slug: "yaguarete", color: "#324C87", dark: "#1E2F57" },
+  Kuntur: { slug: "kuntur", color: "#6B3FA0", dark: "#4A2A72" },
+};
+
+const BRAND_PALETTE: Palette = { slug: null, color: "#1B8F60", dark: "#0F5E3E" };
+
+function paletteOf(category: string) {
+  return PALETTES[category] ?? BRAND_PALETTE;
+}
+
+function tint(hex: string, amount: number) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const channel = (shift: number) => {
+    const base = (value >> shift) & 255;
+    return Math.round(base + (255 - base) * amount)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(16)}${channel(8)}${channel(0)}`;
+}
+
+type Level = { title: string; seal: string; share: string | null; foil: string[] | null; ink: string | null };
+
+const LEVELS: Record<Medal, Level> = {
+  gold: {
+    title: "Medalla de oro",
+    seal: "ORO",
+    share: "el 5 % superior",
+    foil: ["#FCEBAA", "#E0B341", "#B98A23", "#F4D77F", "#A57718"],
+    ink: "#5E420B",
+  },
+  silver: {
+    title: "Medalla de plata",
+    seal: "PLATA",
+    share: "el 15 % superior",
+    foil: ["#FBFCFD", "#C9CFD7", "#9AA3AF", "#E9ECF0", "#8D96A2"],
+    ink: "#3D4652",
+  },
+  bronze: {
+    title: "Medalla de bronce",
+    seal: "BRONCE",
+    share: "el 30 % superior",
+    foil: ["#F6D2AE", "#C9844C", "#9A5C2C", "#E7AE7C", "#86491C"],
+    ink: "#55290B",
+  },
+  honor: { title: "Mención honrosa", seal: "MENCIÓN HONROSA", share: "la mitad superior", foil: null, ink: null },
+  participation: { title: "Participación", seal: "PARTICIPANTE", share: null, foil: null, ink: null },
+};
+
+function sealFoil(medal: Medal, palette: Palette) {
+  const level = LEVELS[medal];
+  if (level.foil) return { stops: level.foil, ink: level.ink! };
+  if (medal === "honor") {
+    return {
+      stops: [tint(palette.color, 0.75), tint(palette.color, 0.35), palette.color, tint(palette.color, 0.55), tint(palette.color, 0.2)],
+      ink: palette.dark,
+    };
+  }
+  return null;
+}
+
+function scallop(points: number, outer: number, inner: number) {
   return Array.from({ length: points * 2 }, (_, index) => {
     const radius = index % 2 === 0 ? outer : inner;
     const angle = (Math.PI * index) / points - Math.PI / 2;
-    return `${(50 + radius * Math.cos(angle)).toFixed(2)},${(50 + radius * Math.sin(angle)).toFixed(2)}`;
+    return `${(100 + radius * Math.cos(angle)).toFixed(2)},${(100 + radius * Math.sin(angle)).toFixed(2)}`;
   }).join(" ");
 }
 
-const ROSETTE = rosettePoints(24, 47, 42);
+const SCALLOP = scallop(36, 98, 92);
 
-function sealColors(distinction: Distinction) {
-  return distinction.kind === "podium" ? SEAL_COLORS[distinction.rank as 1 | 2 | 3] : SEAL_COLORS[distinction.kind];
+function arc(radius: number, bottom: boolean) {
+  return `M ${100 - radius} 100 A ${radius} ${radius} 0 0 ${bottom ? 0 : 1} ${100 + radius} 100`;
 }
 
-function Seal({ distinction, year, category }: { distinction: Distinction; year: number; category: string }) {
-  const colors = sealColors(distinction);
-  const [top, main, bottom] =
-    distinction.kind === "podium"
-      ? [category, ordinal(distinction.rank), "lugar"]
-      : distinction.kind === "merit"
-        ? ["Mención", "de honor", category]
-        : ["Participante", String(year), category];
+function star(x: number, y: number, size: number) {
+  const t = size * 0.32;
+  return `M${x} ${y - size} L${x + t} ${y - t} L${x + size} ${y} L${x + t} ${y + t} L${x} ${y + size} L${x - t} ${y + t} L${x - size} ${y} L${x - t} ${y - t} Z`;
+}
+
+function Seal({ medal, palette, animal, year }: { medal: Medal; palette: Palette; animal: string; year: number }) {
+  const level = LEVELS[medal];
+  const foil = sealFoil(medal, palette);
+  const ink = foil?.ink ?? palette.dark;
+  const id = `seal-${medal}`;
+  const height = foil ? 250 : 202;
 
   return (
-    <div className="relative w-[15cqi]">
-      <svg viewBox="0 0 100 130" className="w-full drop-shadow-[0_0.3cqi_0.4cqi_rgba(43,33,28,0.18)]" aria-hidden="true">
-        <path d="M30 70 L18 128 L32 118 L42 130 L50 78 Z" fill={colors.dark} />
-        <path d="M70 70 L82 128 L68 118 L58 130 L50 78 Z" fill={colors.dark} />
-        <polygon points={ROSETTE} fill={colors.fill} />
-        <circle cx="50" cy="50" r="36" fill="none" stroke="#FDFCFB" strokeWidth="1.2" strokeDasharray="2 2.4" />
-        <circle cx="50" cy="50" r="31" fill={colors.dark} />
-      </svg>
-      <div className="absolute inset-x-0 top-0 flex aspect-square flex-col items-center justify-center text-center text-[#FDFCFB]">
-        <span
-          className={
-            top.length > 9
-              ? "text-[0.85cqi] font-semibold uppercase tracking-[0.06em] opacity-90"
-              : "text-[1cqi] font-semibold uppercase tracking-[0.15em] opacity-90"
-          }
+    <div className="relative w-[20.5cqi]">
+      <svg
+        viewBox={`0 0 200 ${height}`}
+        className="w-full font-display drop-shadow-[0_0.35cqi_0.5cqi_rgba(43,33,28,0.22)]"
+        aria-hidden="true"
+      >
+        <defs>
+          {foil ? (
+            <linearGradient id={`${id}-foil`} x1="0" y1="0" x2="1" y2="1">
+              {foil.stops.map((color, index) => (
+                <stop key={`${color}-${index}`} offset={index / (foil.stops.length - 1)} stopColor={color} />
+              ))}
+            </linearGradient>
+          ) : null}
+          <radialGradient id={`${id}-core`} cx="0.35" cy="0.3" r="0.8">
+            <stop offset="0" stopColor={tint(palette.color, 0.12)} />
+            <stop offset="1" stopColor={palette.dark} />
+          </radialGradient>
+          <path id={`${id}-top`} d={arc(70, false)} />
+          <path id={`${id}-bottom`} d={arc(79, true)} />
+        </defs>
+
+        {foil ? (
+          <>
+            <path d="M68 150 L44 246 L64 232 L80 248 L98 168 Z" fill={palette.dark} />
+            <path d="M132 150 L156 246 L136 232 L120 248 L102 168 Z" fill={palette.color} />
+            <path d="M74 160 L56 236 L61 232 L79 163 Z" fill={foil.stops[0]} opacity="0.85" />
+            <path d="M126 160 L144 236 L139 232 L121 163 Z" fill={foil.stops[0]} opacity="0.85" />
+          </>
+        ) : null}
+
+        <polygon
+          points={SCALLOP}
+          fill={foil ? `url(#${id}-foil)` : "#FDFCFB"}
+          stroke={foil ? "none" : palette.color}
+          strokeWidth="1.8"
+        />
+        <circle cx="100" cy="100" r="88" fill="none" stroke={ink} strokeWidth="0.8" opacity="0.5" />
+        <circle cx="100" cy="100" r="85" fill="none" stroke={ink} strokeWidth="0.5" strokeDasharray="1.2 2.2" opacity="0.55" />
+        <circle cx="100" cy="100" r="61" fill="#FDFCFB" />
+        <circle cx="100" cy="100" r="57" fill={`url(#${id}-core)`} />
+        <circle cx="100" cy="100" r="53" fill="none" stroke="#FDFCFB" strokeWidth="0.6" opacity="0.5" />
+
+        <text fill={ink} fontSize="11" fontWeight="700" letterSpacing="1.7">
+          <textPath href={`#${id}-top`} startOffset="50%" textAnchor="middle">
+            BEBRAS BOLIVIA · {year}
+          </textPath>
+        </text>
+        <text
+          fill={ink}
+          fontSize={level.seal.length > 10 ? 10.5 : 13}
+          fontWeight="800"
+          letterSpacing={level.seal.length > 10 ? 1.4 : 4}
         >
-          {top}
-        </span>
-        <span className={distinction.kind === "merit" ? "text-[1.7cqi] leading-tight font-bold" : "text-[2.9cqi] leading-none font-bold"}>
-          {main}
-        </span>
-        <span className="mt-[0.2cqi] max-w-[9cqi] truncate text-[1cqi] font-semibold uppercase tracking-[0.12em] opacity-90">{bottom}</span>
-      </div>
+          <textPath href={`#${id}-bottom`} startOffset="50%" textAnchor="middle">
+            {level.seal}
+          </textPath>
+        </text>
+        <path d={star(24, 100, 7)} fill={ink} />
+        <path d={star(176, 100, 7)} fill={ink} />
+      </svg>
+      <img
+        src={animal}
+        alt=""
+        className="absolute left-[31%] w-[38%] object-contain"
+        style={{ top: `${(62 / height) * 100}%`, height: `${(76 / height) * 100}%` }}
+      />
     </div>
   );
 }
 
-const SEAL_LEFT = 70.5;
-const SEAL_GAP = 2;
-const SEAL_MAX_SHIFT = 8;
-
-/** Cuánto correr el sello a la derecha (en cqi) para que no lo tape la fila de logos. */
-function useSealShift(sheetRef: RefObject<HTMLElement | null>, rowRef: RefObject<HTMLDivElement | null>, logos: CertificateLogo[]) {
-  const [shift, setShift] = useState(0);
-
-  useEffect(() => {
-    const sheet = sheetRef.current;
-    const row = rowRef.current;
-    if (!sheet || !row) return;
-    const observer = new ResizeObserver(() => {
-      const box = sheet.getBoundingClientRect();
-      if (!box.width) return;
-      const right = Math.max(...Array.from(row.children, (child) => child.getBoundingClientRect().right));
-      const used = ((right - box.left) / box.width) * 100;
-      setShift(Math.min(SEAL_MAX_SHIFT, Math.max(0, used + SEAL_GAP - SEAL_LEFT)));
-    });
-    observer.observe(sheet);
-    Array.from(row.children).forEach((child) => observer.observe(child));
-    return () => observer.disconnect();
-  }, [sheetRef, rowRef, logos]);
-
-  return shift;
+function Corner({ className, color }: { className: string; color: string }) {
+  return (
+    <span className={`absolute size-[1.5cqi] ${className}`}>
+      <span className="absolute inset-[0.25cqi] rotate-45" style={{ background: color }} />
+    </span>
+  );
 }
+
+const TRICOLOR = "linear-gradient(90deg,#E83B3B 0 33.3%,#F8AE31 33.3% 66.6%,#1B8F60 66.6%)";
 
 function CertificateSheet({ sheet, castorSrc, logos }: { sheet: Sheet; castorSrc: string; logos: CertificateLogo[] }) {
   const { certificate, name } = sheet;
-  const distinction = distinctionOf(certificate);
-  const sheetRef = useRef<HTMLElement>(null);
-  const logosRowRef = useRef<HTMLDivElement>(null);
-  const sealShift = useSealShift(sheetRef, logosRowRef, logos);
+  const medal = medalOf(certificate);
+  const level = LEVELS[medal];
+  const palette = paletteOf(certificate.category);
+  const animal = palette.slug ? `/images/categorias/${palette.slug}.webp` : castorSrc;
   const department = certificate.department && DEPARTMENTS[certificate.department] ? certificate.department : null;
   const course = [certificate.category ? `categoría ${certificate.category}` : null, certificate.grade].filter(Boolean).join(", ");
   const origin = [certificate.school, certificate.place].filter(Boolean).join(" · ");
-  const kind = distinction.kind === "podium" ? "de excelencia" : distinction.kind === "merit" ? "de mérito" : "de participación";
 
   return (
     <article
-      ref={sheetRef}
       className="certificate-sheet relative aspect-[297/210] w-full overflow-hidden bg-[#FDFCFB] text-[#2B211C] shadow-xl"
       style={{ containerType: "inline-size" }}
     >
-      <div className="absolute right-[-10cqi] bottom-[-14cqi] size-[50cqi] rounded-full bg-[#F8AE31]/15" />
-      <div className="absolute top-[-24cqi] left-[70cqi] size-[40cqi] rounded-full bg-[#324C87]/[0.06]" />
-      <div className="absolute top-[-17cqi] left-[-17cqi] size-[28cqi] rounded-full bg-[#1B8F60]/[0.08]" />
-      <div className="absolute top-[53cqi] left-[-13cqi] size-[20cqi] rounded-full bg-[#E83B3B]/[0.06]" />
-      <div className="absolute inset-x-0 top-0 h-[1.3cqi] bg-[linear-gradient(90deg,#E83B3B_0_33.3%,#F8AE31_33.3%_66.6%,#1B8F60_66.6%)]" />
-      <div className="absolute inset-x-0 bottom-0 h-[1.3cqi] bg-[linear-gradient(90deg,#E83B3B_0_33.3%,#F8AE31_33.3%_66.6%,#1B8F60_66.6%)]" />
-      <div className="absolute inset-[3cqi] border-[0.35cqi] border-[#F8AE31]" />
-      <div className="absolute inset-[3.9cqi] border-[0.12cqi] border-[#324C87]/60" />
+      <div className="absolute top-[-15cqi] left-[-15cqi] size-[30cqi] rounded-full bg-[#1B8F60]/[0.08]" />
+      <div className="absolute bottom-[-12cqi] left-[22cqi] size-[22cqi] rounded-full bg-[#E83B3B]/[0.06]" />
+      <div className="absolute top-[30cqi] left-[-9cqi] size-[16cqi] rounded-full bg-[#F8AE31]/[0.12]" />
+      <div className="absolute inset-x-0 top-0 h-[1cqi]" style={{ background: TRICOLOR }} />
+      <div className="absolute inset-x-0 bottom-0 h-[1cqi]" style={{ background: TRICOLOR }} />
 
-      <div className="relative grid h-full grid-cols-[1fr_30cqi] gap-[2cqi] py-[7.5cqi] pr-[7cqi] pl-[9cqi]">
-        <div className="flex flex-col items-start justify-center text-left">
-          <div ref={logosRowRef} className="flex items-center gap-[1.6cqi]">
+      <div className="absolute inset-[2.6cqi] border-[0.4cqi] border-[#F8AE31]" />
+      <div className="absolute inset-[3.5cqi] border-[0.1cqi] border-[#324C87]/50" />
+      <Corner className="top-[1.9cqi] left-[1.9cqi]" color="#F8AE31" />
+      <Corner className="top-[1.9cqi] right-[1.9cqi]" color="#F8AE31" />
+      <Corner className="bottom-[1.9cqi] left-[1.9cqi]" color="#F8AE31" />
+      <Corner className="right-[1.9cqi] bottom-[1.9cqi]" color="#F8AE31" />
+
+      <div className="absolute right-[-10cqi] bottom-[-14cqi] size-[48cqi] rounded-full bg-[#F8AE31]/15" />
+      <div className="absolute top-[-24cqi] left-[68cqi] size-[40cqi] rounded-full bg-[#324C87]/[0.06]" />
+      {palette.slug ? (
+        <img
+          src={`/images/categorias/${palette.slug}.webp`}
+          alt=""
+          className="absolute top-[24cqi] left-[42cqi] w-[28cqi] opacity-[0.04] [filter:brightness(0)]"
+        />
+      ) : null}
+
+      <div className="absolute inset-[3.6cqi] grid grid-cols-[1fr_25cqi]">
+        <div className="flex flex-col justify-between py-[3.4cqi] pr-[1cqi] pl-[5cqi]">
+          <div className="flex items-center gap-[1.6cqi]">
             <div className="flex shrink-0 items-center gap-[1.1cqi]">
-              <img src={castorSrc} alt="" className="h-[6.6cqi] w-auto" />
-              <p className="font-display text-[2.35cqi] leading-[0.9] font-bold uppercase text-[#1B8F60]">
+              <img src={castorSrc} alt="" className="h-[6cqi] w-auto" />
+              <p className="font-display text-[2.15cqi] leading-[0.9] font-bold uppercase text-[#1B8F60]">
                 <span className="block">Bebras</span>
                 <span className="block">Bolivia</span>
               </p>
             </div>
-            {logos.length > 0 ? <span className="h-[5.8cqi] w-[0.12cqi] shrink-0 bg-[#2B211C]/15" /> : null}
+            {logos.length > 0 ? <span className="h-[5.2cqi] w-[0.12cqi] shrink-0 bg-[#2B211C]/15" /> : null}
             {logos.map((logo) => (
-              <img key={logo.id} src={logo.src} alt={logo.alt} className="w-auto shrink-0" style={{ height: `${logo.height}cqi` }} />
+              <img
+                key={logo.id}
+                src={logo.src}
+                alt={logo.alt}
+                className="w-auto shrink-0"
+                style={{ height: `${logo.height * 0.9}cqi` }}
+              />
             ))}
           </div>
 
-          <h2 className="mt-[1.8cqi] font-display text-[5.4cqi] leading-none font-bold tracking-tight text-[#324C87]">Certificado</h2>
-          <p className="mt-[0.5cqi] text-[2cqi] font-semibold" style={{ color: sealColors(distinction).dark }}>
-            {kind}
-          </p>
+          <div>
+            <p className="text-[1.6cqi] font-bold uppercase tracking-[0.42em] text-[#C8861F]">
+              Certificado
+            </p>
+            <h2 className="mt-[0.7cqi] font-display text-[5.8cqi] leading-none font-bold tracking-tight text-[#324C87]">
+              {level.title}
+            </h2>
 
-          <p className="mt-[2.4cqi] text-[1.6cqi] text-[#7B6A5D]">Se otorga a</p>
-          <p
-            className="mt-[0.4cqi] font-display leading-tight font-bold"
-            style={{ fontSize: name.length > 28 ? "2.8cqi" : name.length > 18 ? "3.3cqi" : "4cqi" }}
-          >
-            {name}
-          </p>
-          <div className="mt-[0.8cqi] h-[0.3cqi] w-[22cqi] bg-[#F8AE31]" />
+            <p className="mt-[2.8cqi] text-[1.7cqi] text-[#7B6A5D]">Se otorga a</p>
+            <p
+              className="mt-[0.3cqi] font-display leading-tight font-bold"
+              style={{ fontSize: name.length > 32 ? "3.2cqi" : name.length > 24 ? "3.8cqi" : "4.6cqi" }}
+            >
+              {name}
+            </p>
+            <div className="mt-[0.9cqi] flex items-center gap-[0.6cqi]">
+              <span className="h-[0.3cqi] w-[26cqi] bg-[#F8AE31]" />
+              <span className="size-[0.7cqi] rotate-45 bg-[#F8AE31]" />
+            </div>
 
-          <p className="mt-[2cqi] max-w-[52cqi] text-[1.8cqi] leading-relaxed">
-            {distinction.kind === "podium" ? (
-              <>
-                por obtener el <strong>{ordinal(distinction.rank)} lugar</strong> en la categoría {certificate.category} del{" "}
-                <strong>{certificate.contest}</strong>
-                {certificate.grade ? <> ({certificate.grade})</> : null}.
-              </>
-            ) : distinction.kind === "merit" ? (
-              <>
-                por ubicarse entre los <strong>mejores puntajes</strong> de la categoría {certificate.category} en el{" "}
-                <strong>{certificate.contest}</strong>
-                {certificate.grade ? <> ({certificate.grade})</> : null}.
-              </>
-            ) : (
-              <>
-                por su participación en el <strong>{certificate.contest}</strong>
-                {course ? <>, {course}</> : null}, resolviendo desafíos de pensamiento computacional.
-              </>
-            )}
-          </p>
-          {origin ? <p className="mt-[0.5cqi] text-[1.55cqi] text-[#7B6A5D]">{origin}</p> : null}
+            <p className="mt-[2.2cqi] max-w-[58cqi] text-[2cqi] leading-relaxed">
+              {level.share ? (
+                <>
+                  por ubicarse en <strong>{level.share}</strong> de los puntajes de la categoría {certificate.category} del{" "}
+                  <strong>{certificate.contest}</strong>
+                  {certificate.grade ? <> ({certificate.grade})</> : null}.
+                </>
+              ) : (
+                <>
+                  por su participación en el <strong>{certificate.contest}</strong>
+                  {course ? <>, {course}</> : null}, resolviendo desafíos de pensamiento computacional.
+                </>
+              )}
+            </p>
+            {origin ? <p className="mt-[0.7cqi] text-[1.7cqi] font-semibold text-[#7B6A5D]">{origin}</p> : null}
+          </div>
 
-          <div className="mt-[2.4cqi] flex items-center gap-[1.4cqi]">
+          <div className="flex items-center gap-[1.4cqi]">
             <VerificationQr code={sheet.code} />
-            <div className="flex flex-col gap-[0.3cqi] text-[1.25cqi] leading-snug text-[#7B6A5D]">
-              <span>{issuedLabel(certificate)}</span>
+            <div className="flex flex-col gap-[0.3cqi] text-[1.2cqi] leading-snug text-[#7B6A5D]">
+              <span className="text-[1.45cqi] font-semibold text-[#2B211C]">{issuedLabel(certificate)}</span>
               <span>
                 Verifica este certificado escaneando el código
                 <br />o en <strong className="text-[#2B211C]">{verifyHost()}/certificado</strong> con el código{" "}
@@ -389,21 +497,22 @@ function CertificateSheet({ sheet, castorSrc, logos }: { sheet: Sheet; castorSrc
           </div>
         </div>
 
-        <div className="flex h-full flex-col items-center justify-between">
-          <div style={{ transform: `translateX(${sealShift}cqi)` }}>
-            <Seal distinction={distinction} year={certificate.year} category={certificate.category} />
+        <div className="relative flex flex-col items-center justify-between pt-[3.4cqi] pb-[2.6cqi]">
+          <div className="flex flex-col items-center gap-[1.2cqi]">
+            <Seal medal={medal} palette={palette} animal={animal} year={certificate.year} />
+            {certificate.category ? (
+              <p
+                className="px-[1.6cqi] py-[0.45cqi] text-[1.35cqi] font-bold uppercase tracking-[0.22em] text-[#FDFCFB]"
+                style={{ background: palette.dark }}
+              >
+                {certificate.category}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col items-center">
-            <div className="relative flex items-end justify-center">
-              <span className="absolute bottom-[0.6cqi] h-[2.2cqi] w-[70%] rounded-[50%] bg-[#2B211C]/10 blur-[0.3cqi]" />
-              <img
-                src={`/images/castores/${department ?? "estandar"}.webp`}
-                alt=""
-                className="relative max-h-[26cqi] w-auto object-contain"
-              />
-            </div>
+            <img src={`/images/castores/${department ?? "estandar"}.webp`} alt="" className="max-h-[21cqi] w-auto object-contain" />
             {department ? (
-              <p className="mt-[0.8cqi] text-[1.4cqi] font-semibold uppercase tracking-[0.2em] text-[#C8861F]">
+              <p className="mt-[0.6cqi] text-[1.3cqi] font-bold uppercase tracking-[0.24em] text-[#C8861F]">
                 {DEPARTMENTS[department]}
               </p>
             ) : null}

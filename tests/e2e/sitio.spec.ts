@@ -62,7 +62,7 @@ test.beforeAll(async () => {
       })
     ).ok
   ).toBe(true);
-  for (const distinction of ['participation', 'merit', '1']) {
+  for (const distinction of ['participation', 'honor', 'gold']) {
     const response = await sandbox.request('/api/certificates/manual', 'POST', {
       name: `Persona ${distinction}`,
       department: 'cochabamba',
@@ -177,8 +177,8 @@ test('Sitio registro cerrado tiene botón deshabilitado', async ({ page }) => {
 });
 for (const [distinction, label] of [
   ['participation', 'de participación'],
-  ['merit', 'de mérito'],
-  ['1', 'de excelencia'],
+  ['honor', 'Mención honrosa'],
+  ['gold', 'Medalla de oro'],
 ]) {
   test(`Sitio certificado ${label} abre directamente con código`, async ({ page }) => {
     await page.goto(`${sandbox.siteUrl}/certificado/?codigo=${codes[distinction]}`);

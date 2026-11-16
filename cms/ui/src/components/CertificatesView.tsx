@@ -91,11 +91,11 @@ function citiesOf(form: ManualForm) {
 }
 
 const DISTINCTIONS: Array<[string, string]> = [
+  ['gold', 'Medalla de oro'],
+  ['silver', 'Medalla de plata'],
+  ['bronze', 'Medalla de bronce'],
+  ['honor', 'Mención honrosa'],
   ['participation', 'Participación'],
-  ['merit', 'Mención de honor'],
-  ['1', '1.er lugar'],
-  ['2', '2.º lugar'],
-  ['3', '3.er lugar'],
 ];
 
 function distinctionLabel(value: string) {
