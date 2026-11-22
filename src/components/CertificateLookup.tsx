@@ -8,16 +8,29 @@ type Sheet = { name: string; code: string; certificate: Certificate };
 
 export type CertificateLogo = { id: string; src: string; alt: string; height: number };
 
+export type CertificateSignature = { id: string; src: string; name: string; role: string };
+
 const ISSUED_IN = "Cochabamba";
 
-function issuedLabel(certificate: Certificate) {
+function issuedDay(certificate: Certificate) {
   const date = certificate.issuedAt ? new Date(certificate.issuedAt) : null;
-  if (!date || Number.isNaN(date.getTime())) return `${ISSUED_IN}, ${certificate.year}`;
-  const day = date.toLocaleDateString("es-BO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/La_Paz" });
-  return `${ISSUED_IN}, ${day}`;
+  if (!date || Number.isNaN(date.getTime())) return String(certificate.year);
+  return date.toLocaleDateString("es-BO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/La_Paz" });
 }
 
-export default function CertificateLookup({ castorSrc, logos }: { castorSrc: string; logos: CertificateLogo[] }) {
+function issuedLabel(certificate: Certificate) {
+  return `${ISSUED_IN}, ${issuedDay(certificate)}`;
+}
+
+export default function CertificateLookup({
+  castorSrc,
+  logos,
+  signatures = [],
+}: {
+  castorSrc: string;
+  logos: CertificateLogo[];
+  signatures?: CertificateSignature[];
+}) {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<"idle" | "searching" | "missing" | "error">("idle");
   const [sheets, setSheets] = useState<Sheet[]>([]);
@@ -133,7 +146,7 @@ export default function CertificateLookup({ castorSrc, logos }: { castorSrc: str
             </div>
           ) : null}
 
-          <CertificateSheet sheet={sheet} castorSrc={castorSrc} logos={logos} />
+          <CertificateSheet sheet={sheet} castorSrc={castorSrc} logos={logos} signatures={signatures} />
 
           <div className="certificate-no-print flex flex-col items-center gap-2">
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -246,33 +259,35 @@ const LEVELS: Record<Medal, Level> = {
     title: "Medalla de oro",
     seal: "ORO",
     share: "el 5 % superior",
-    foil: ["#FCEBAA", "#E0B341", "#B98A23", "#F4D77F", "#A57718"],
-    ink: "#5E420B",
+    foil: ["#FFEFB0", "#FFD35A", "#F0A920", "#FBC244", "#FFF6D6", "#FFDF80", "#F5B32E", "#E39C1A", "#C27C0C", "#E9A526", "#FFDD88"],
+    ink: "#52300A",
   },
   silver: {
     title: "Medalla de plata",
     seal: "PLATA",
     share: "el 15 % superior",
-    foil: ["#FBFCFD", "#C9CFD7", "#9AA3AF", "#E9ECF0", "#8D96A2"],
-    ink: "#3D4652",
+    foil: ["#FFFFFF", "#E3E9F0", "#B9C4D0", "#D9E0E8", "#FFFFFF", "#EEF2F6", "#CBD4DE", "#AEBAC7", "#8B98A8", "#BAC5D1", "#EEF2F7"],
+    ink: "#2C3846",
   },
   bronze: {
     title: "Medalla de bronce",
     seal: "BRONCE",
     share: "el 30 % superior",
-    foil: ["#F6D2AE", "#C9844C", "#9A5C2C", "#E7AE7C", "#86491C"],
-    ink: "#55290B",
+    foil: ["#FFD9B8", "#F2A873", "#D4824A", "#E69A62", "#FFE3CB", "#F6B88C", "#DA8A52", "#C27139", "#9C4F1F", "#C97640", "#F4B88D"],
+    ink: "#481E06",
   },
   honor: { title: "Mención honrosa", seal: "MENCIÓN HONROSA", share: "la mitad superior", foil: null, ink: null },
   participation: { title: "Participación", seal: "PARTICIPANTE", share: null, foil: null, ink: null },
 };
+
+const HONOR_TINTS = [0.78, 0.58, 0.4, 0.55, 0.88, 0.72, 0.52, 0.4, 0.22, 0.42, 0.7];
 
 function sealFoil(medal: Medal, palette: Palette) {
   const level = LEVELS[medal];
   if (level.foil) return { stops: level.foil, ink: level.ink! };
   if (medal === "honor") {
     return {
-      stops: [tint(palette.color, 0.75), tint(palette.color, 0.35), palette.color, tint(palette.color, 0.55), tint(palette.color, 0.2)],
+      stops: HONOR_TINTS.map((amount) => tint(palette.color, amount)),
       ink: palette.dark,
     };
   }
@@ -298,15 +313,31 @@ function star(x: number, y: number, size: number) {
   return `M${x} ${y - size} L${x + t} ${y - t} L${x + size} ${y} L${x + t} ${y + t} L${x} ${y + size} L${x - t} ${y + t} L${x - size} ${y} L${x - t} ${y - t} Z`;
 }
 
-function Seal({ medal, palette, animal, year }: { medal: Medal; palette: Palette; animal: string; year: number }) {
-  const level = LEVELS[medal];
-  const foil = sealFoil(medal, palette);
+type Foil = { stops: string[]; ink: string } | null;
+
+function Seal({
+  id,
+  label,
+  foil,
+  palette,
+  animal,
+  year,
+}: {
+  id: string;
+  label: string;
+  foil: Foil;
+  palette: Palette;
+  animal: string;
+  year: number;
+}) {
   const ink = foil?.ink ?? palette.dark;
-  const id = `seal-${medal}`;
   const height = foil ? 250 : 202;
+  const stops = foil?.stops.map((color, index) => (
+    <stop key={`${color}-${index}`} offset={index / (foil.stops.length - 1)} stopColor={color} />
+  ));
 
   return (
-    <div className="relative w-[20.5cqi]">
+    <div className="relative w-[23.5cqi]">
       <svg
         viewBox={`0 0 200 ${height}`}
         className="w-full font-display drop-shadow-[0_0.35cqi_0.5cqi_rgba(43,33,28,0.22)]"
@@ -314,12 +345,25 @@ function Seal({ medal, palette, animal, year }: { medal: Medal; palette: Palette
       >
         <defs>
           {foil ? (
-            <linearGradient id={`${id}-foil`} x1="0" y1="0" x2="1" y2="1">
-              {foil.stops.map((color, index) => (
-                <stop key={`${color}-${index}`} offset={index / (foil.stops.length - 1)} stopColor={color} />
-              ))}
-            </linearGradient>
-          ) : null}
+            <>
+              <linearGradient id={`${id}-foil`} x1="0" y1="0" x2="1" y2="1">
+                {stops}
+              </linearGradient>
+              <linearGradient id={`${id}-rim`} x1="1" y1="1" x2="0" y2="0">
+                {stops}
+              </linearGradient>
+              <radialGradient id={`${id}-sheen`} cx="0.3" cy="0.2" r="0.75">
+                <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.6" />
+                <stop offset="0.45" stopColor="#FFFFFF" stopOpacity="0.1" />
+                <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+              </radialGradient>
+            </>
+          ) : (
+            <radialGradient id={`${id}-paper`} cx="0.35" cy="0.3" r="0.8">
+              <stop offset="0.45" stopColor="#FFFFFF" />
+              <stop offset="1" stopColor={tint(palette.color, 0.88)} />
+            </radialGradient>
+          )}
           <radialGradient id={`${id}-core`} cx="0.35" cy="0.3" r="0.8">
             <stop offset="0" stopColor={tint(palette.color, 0.12)} />
             <stop offset="1" stopColor={palette.dark} />
@@ -339,10 +383,16 @@ function Seal({ medal, palette, animal, year }: { medal: Medal; palette: Palette
 
         <polygon
           points={SCALLOP}
-          fill={foil ? `url(#${id}-foil)` : "#FDFCFB"}
+          fill={`url(#${id}-${foil ? "rim" : "paper"})`}
           stroke={foil ? "none" : palette.color}
           strokeWidth="1.8"
         />
+        {foil ? (
+          <>
+            <circle cx="100" cy="100" r="90" fill={`url(#${id}-foil)`} />
+            <circle cx="100" cy="100" r="90" fill={`url(#${id}-sheen)`} />
+          </>
+        ) : null}
         <circle cx="100" cy="100" r="88" fill="none" stroke={ink} strokeWidth="0.8" opacity="0.5" />
         <circle cx="100" cy="100" r="85" fill="none" stroke={ink} strokeWidth="0.5" strokeDasharray="1.2 2.2" opacity="0.55" />
         <circle cx="100" cy="100" r="61" fill="#FDFCFB" />
@@ -356,12 +406,12 @@ function Seal({ medal, palette, animal, year }: { medal: Medal; palette: Palette
         </text>
         <text
           fill={ink}
-          fontSize={level.seal.length > 10 ? 10.5 : 13}
+          fontSize={label.length > 10 ? 10.5 : 13}
           fontWeight="800"
-          letterSpacing={level.seal.length > 10 ? 1.4 : 4}
+          letterSpacing={label.length > 10 ? 1.4 : 4}
         >
           <textPath href={`#${id}-bottom`} startOffset="50%" textAnchor="middle">
-            {level.seal}
+            {label}
           </textPath>
         </text>
         <path d={star(24, 100, 7)} fill={ink} />
@@ -380,53 +430,130 @@ function Seal({ medal, palette, animal, year }: { medal: Medal; palette: Palette
 function Corner({ className, color }: { className: string; color: string }) {
   return (
     <span className={`absolute size-[1.5cqi] ${className}`}>
-      <span className="absolute inset-[0.25cqi] rotate-45" style={{ background: color }} />
+      <span className="absolute inset-[0.2cqi] rotate-45" style={{ background: color }} />
     </span>
   );
 }
 
+const gold = (angle: number) =>
+  `linear-gradient(${angle}deg,#F9C24A,#F8AE31 18%,#C8861F 38%,#F9C650 52%,#F2AA26 72%,#C27C0C 88%,#F8B93A)`;
+const GOLD = gold(135);
 const TRICOLOR = "linear-gradient(90deg,#E83B3B 0 33.3%,#F8AE31 33.3% 66.6%,#1B8F60 66.6%)";
 
-function CertificateSheet({ sheet, castorSrc, logos }: { sheet: Sheet; castorSrc: string; logos: CertificateLogo[] }) {
-  const { certificate, name } = sheet;
+type StaffKind = "teacher" | "school";
+
+const STAFF: Record<StaffKind, { title: string; titleSize: string; seal: string; icon: string; palette: Palette; band: string; glow: string }> = {
+  teacher: {
+    title: "Reconocimiento",
+    titleSize: "5.8cqi",
+    seal: "MAESTRO",
+    icon: "/images/certificado/icono-maestro.svg",
+    palette: { slug: null, color: "#324C87", dark: "#1E2F57" },
+    band: "linear-gradient(90deg,#1E2F57,#324C87 30%,#4A67A8 50%,#324C87 70%,#1E2F57)",
+    glow: "bg-[#324C87]/[0.09]",
+  },
+  school: {
+    title: "Colegio participante",
+    titleSize: "5.1cqi",
+    seal: "COLEGIO",
+    icon: "/images/certificado/icono-colegio.svg",
+    palette: { slug: null, color: "#1B8F60", dark: "#0F5E3E" },
+    band: "linear-gradient(90deg,#0F5E3E,#1B8F60 30%,#2BAA76 50%,#1B8F60 70%,#0F5E3E)",
+    glow: "bg-[#1B8F60]/[0.1]",
+  },
+};
+
+const STAFF_FOIL = LEVELS.gold.foil!;
+
+const SCHOOL_PREFIX = /^(unidad educativa|u\.\s?e\.|colegio|escuela|liceo|instituto|centro|complejo|n[uú]cleo)\b/i;
+
+function schoolTitle(name: string) {
+  return SCHOOL_PREFIX.test(name.trim()) ? name : `Unidad Educativa ${name}`;
+}
+
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function Signature({ signature, pair }: { signature: CertificateSignature; pair: boolean }) {
+  return (
+    <div className={`flex flex-col items-center text-center ${pair ? "w-[17cqi]" : "w-[22cqi]"}`}>
+      <img
+        src={signature.src}
+        alt={`Firma de ${signature.name}`}
+        className={`relative z-10 w-auto max-w-full object-contain ${pair ? "-mb-[1.4cqi] h-[6.2cqi]" : "-mb-[1.6cqi] h-[7cqi]"}`}
+      />
+      <span className="h-[0.14cqi] w-full" style={{ background: gold(90) }} />
+      <span
+        className={`mt-[0.7cqi] font-display leading-tight font-semibold text-balance text-[#2B211C] ${pair ? "text-[1.05cqi]" : "text-[1.3cqi]"}`}
+      >
+        {signature.name}
+      </span>
+      {signature.role ? (
+        <span className={`mt-[0.2cqi] leading-snug text-balance text-[#7B6A5D] ${pair ? "text-[0.95cqi]" : "text-[1.1cqi]"}`}>{signature.role}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function CertificateSheet({
+  sheet,
+  castorSrc,
+  logos,
+  signatures,
+}: {
+  sheet: Sheet;
+  castorSrc: string;
+  logos: CertificateLogo[];
+  signatures: CertificateSignature[];
+}) {
+  const { certificate } = sheet;
+  const kind = certificate.kind ?? "student";
+  const name = kind === "school" ? schoolTitle(sheet.name) : sheet.name;
+  const staff = kind === "student" ? null : STAFF[kind];
   const medal = medalOf(certificate);
   const level = LEVELS[medal];
-  const palette = paletteOf(certificate.category);
-  const animal = palette.slug ? `/images/categorias/${palette.slug}.webp` : castorSrc;
+  const palette = staff?.palette ?? paletteOf(certificate.category);
+  const animal = staff?.icon ?? (palette.slug ? `/images/categorias/${palette.slug}.webp` : castorSrc);
+  const watermark = staff?.icon ?? (palette.slug ? `/images/categorias/${palette.slug}.webp` : null);
+  const band = staff?.band ?? TRICOLOR;
   const department = certificate.department && DEPARTMENTS[certificate.department] ? certificate.department : null;
   const course = [certificate.category ? `categoría ${certificate.category}` : null, certificate.grade].filter(Boolean).join(", ");
-  const origin = [certificate.school, certificate.place].filter(Boolean).join(" · ");
+  const origin = (kind === "school" ? [certificate.place] : [certificate.school, certificate.place]).filter(Boolean).join(" · ");
+  const students = certificate.students ?? 0;
+  const teachers = certificate.teachers ?? 0;
 
   return (
     <article
       className="certificate-sheet relative aspect-[297/210] w-full overflow-hidden bg-[#FDFCFB] text-[#2B211C] shadow-xl"
       style={{ containerType: "inline-size" }}
     >
-      <div className="absolute top-[-15cqi] left-[-15cqi] size-[30cqi] rounded-full bg-[#1B8F60]/[0.08]" />
-      <div className="absolute bottom-[-12cqi] left-[22cqi] size-[22cqi] rounded-full bg-[#E83B3B]/[0.06]" />
-      <div className="absolute top-[30cqi] left-[-9cqi] size-[16cqi] rounded-full bg-[#F8AE31]/[0.12]" />
-      <div className="absolute inset-x-0 top-0 h-[1cqi]" style={{ background: TRICOLOR }} />
-      <div className="absolute inset-x-0 bottom-0 h-[1cqi]" style={{ background: TRICOLOR }} />
+      <div className={`absolute top-[-15cqi] left-[-15cqi] size-[30cqi] rounded-full ${staff?.glow ?? "bg-[#1B8F60]/[0.08]"}`} />
+      <div className="absolute inset-x-0 top-0 h-[1cqi]" style={{ background: band }} />
+      <div className="absolute inset-x-0 bottom-0 h-[1cqi]" style={{ background: band }} />
 
-      <div className="absolute inset-[2.6cqi] border-[0.4cqi] border-[#F8AE31]" />
+      <div className="absolute inset-x-[2.6cqi] top-[2.6cqi] h-[0.4cqi]" style={{ background: gold(90) }} />
+      <div className="absolute inset-x-[2.6cqi] bottom-[2.6cqi] h-[0.4cqi]" style={{ background: gold(270) }} />
+      <div className="absolute inset-y-[2.6cqi] left-[2.6cqi] w-[0.4cqi]" style={{ background: gold(180) }} />
+      <div className="absolute inset-y-[2.6cqi] right-[2.6cqi] w-[0.4cqi]" style={{ background: gold(0) }} />
       <div className="absolute inset-[3.5cqi] border-[0.1cqi] border-[#324C87]/50" />
-      <Corner className="top-[1.9cqi] left-[1.9cqi]" color="#F8AE31" />
-      <Corner className="top-[1.9cqi] right-[1.9cqi]" color="#F8AE31" />
-      <Corner className="bottom-[1.9cqi] left-[1.9cqi]" color="#F8AE31" />
-      <Corner className="right-[1.9cqi] bottom-[1.9cqi]" color="#F8AE31" />
+      <Corner className="top-[2.05cqi] left-[2.05cqi]" color="#F8B93A" />
+      <Corner className="top-[2.05cqi] right-[2.05cqi]" color="#F8B93A" />
+      <Corner className="bottom-[2.05cqi] left-[2.05cqi]" color="#F8B93A" />
+      <Corner className="right-[2.05cqi] bottom-[2.05cqi]" color="#F8B93A" />
 
       <div className="absolute right-[-10cqi] bottom-[-14cqi] size-[48cqi] rounded-full bg-[#F8AE31]/15" />
       <div className="absolute top-[-24cqi] left-[68cqi] size-[40cqi] rounded-full bg-[#324C87]/[0.06]" />
-      {palette.slug ? (
+      {watermark ? (
         <img
-          src={`/images/categorias/${palette.slug}.webp`}
+          src={watermark}
           alt=""
-          className="absolute top-[24cqi] left-[42cqi] w-[28cqi] opacity-[0.04] [filter:brightness(0)]"
+          className={`absolute top-[24cqi] left-[42cqi] w-[28cqi] [filter:brightness(0)] ${staff ? "opacity-[0.05]" : "opacity-[0.07]"}`}
         />
       ) : null}
 
       <div className="absolute inset-[3.6cqi] grid grid-cols-[1fr_25cqi]">
-        <div className="flex flex-col justify-between py-[3.4cqi] pr-[1cqi] pl-[5cqi]">
+        <div className="flex min-w-0 flex-col justify-between py-[3.4cqi] pr-[1cqi] pl-[5cqi]">
           <div className="flex items-center gap-[1.6cqi]">
             <div className="flex shrink-0 items-center gap-[1.1cqi]">
               <img src={castorSrc} alt="" className="h-[6cqi] w-auto" />
@@ -451,8 +578,11 @@ function CertificateSheet({ sheet, castorSrc, logos }: { sheet: Sheet; castorSrc
             <p className="text-[1.6cqi] font-bold uppercase tracking-[0.42em] text-[#C8861F]">
               Certificado
             </p>
-            <h2 className="mt-[0.7cqi] font-display text-[5.8cqi] leading-none font-bold tracking-tight text-[#324C87]">
-              {level.title}
+            <h2
+              className="mt-[0.7cqi] font-display leading-none font-bold tracking-tight"
+              style={{ fontSize: staff?.titleSize ?? "5.8cqi", color: kind === "school" ? "#0F5E3E" : "#324C87" }}
+            >
+              {staff?.title ?? level.title}
             </h2>
 
             <p className="mt-[2.8cqi] text-[1.7cqi] text-[#7B6A5D]">Se otorga a</p>
@@ -463,12 +593,28 @@ function CertificateSheet({ sheet, castorSrc, logos }: { sheet: Sheet; castorSrc
               {name}
             </p>
             <div className="mt-[0.9cqi] flex items-center gap-[0.6cqi]">
-              <span className="h-[0.3cqi] w-[26cqi] bg-[#F8AE31]" />
-              <span className="size-[0.7cqi] rotate-45 bg-[#F8AE31]" />
+              <span className="h-[0.3cqi] w-[26cqi]" style={{ background: GOLD }} />
+              <span className="size-[0.7cqi] rotate-45" style={{ background: GOLD }} />
             </div>
 
             <p className="mt-[2.2cqi] max-w-[58cqi] text-[2cqi] leading-relaxed">
-              {level.share ? (
+              {kind === "teacher" ? (
+                <>
+                  por acompañar a {students > 0 ? <strong>{plural(students, "estudiante", "estudiantes")}</strong> : "sus estudiantes"} en el{" "}
+                  <strong>{certificate.contest}</strong>.
+                </>
+              ) : kind === "school" ? (
+                <>
+                  por su participación en el <strong>{certificate.contest}</strong>
+                  {students > 0 ? (
+                    <>
+                      {" "}
+                      con <strong>{plural(students, "estudiante", "estudiantes")}</strong>
+                    </>
+                  ) : null}
+                  {teachers > 1 ? <> y {plural(teachers, "maestro", "maestros")}</> : null}.
+                </>
+              ) : level.share ? (
                 <>
                   por ubicarse en <strong>{level.share}</strong> de los puntajes de la categoría {certificate.category} del{" "}
                   <strong>{certificate.contest}</strong>
@@ -484,23 +630,57 @@ function CertificateSheet({ sheet, castorSrc, logos }: { sheet: Sheet; castorSrc
             {origin ? <p className="mt-[0.7cqi] text-[1.7cqi] font-semibold text-[#7B6A5D]">{origin}</p> : null}
           </div>
 
-          <div className="flex items-center gap-[1.4cqi]">
-            <VerificationQr code={sheet.code} />
-            <div className="flex flex-col gap-[0.3cqi] text-[1.2cqi] leading-snug text-[#7B6A5D]">
-              <span className="text-[1.45cqi] font-semibold text-[#2B211C]">{issuedLabel(certificate)}</span>
-              <span>
-                Verifica este certificado escaneando el código
-                <br />o en <strong className="text-[#2B211C]">{verifyHost()}/certificado</strong> con el código{" "}
-                <strong className="font-mono tracking-wider text-[#2B211C]">{sheet.code}</strong>
-              </span>
+          {signatures.length > 0 ? (
+            <div className="flex items-end justify-between gap-[1.4cqi]">
+              <div className="flex shrink-0 items-center gap-[1.1cqi]">
+                <VerificationQr code={sheet.code} />
+                <div className="flex flex-col gap-[0.35cqi] text-[1cqi] leading-snug whitespace-nowrap text-[#7B6A5D]">
+                  <span className="text-[1.2cqi] leading-tight font-semibold text-[#2B211C]">
+                    {ISSUED_IN},
+                    <br />
+                    {issuedDay(certificate)}
+                  </span>
+                  <span>
+                    Verifícalo en
+                    <br />
+                    <strong className="text-[#2B211C]">{verifyHost()}/certificado</strong>
+                    <br />
+                    con el código <strong className="font-mono tracking-wider text-[#2B211C]">{sheet.code}</strong>
+                  </span>
+                </div>
+              </div>
+              <div className="flex gap-[2cqi]">
+                {signatures.map((signature) => (
+                  <Signature key={signature.id} signature={signature} pair={signatures.length > 1} />
+                ))}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-[1.4cqi]">
+              <VerificationQr code={sheet.code} />
+              <div className="flex flex-col gap-[0.3cqi] text-[1.2cqi] leading-snug text-[#7B6A5D]">
+                <span className="text-[1.45cqi] font-semibold text-[#2B211C]">{issuedLabel(certificate)}</span>
+                <span>
+                  Verifica este certificado escaneando el código
+                  <br />o en <strong className="text-[#2B211C]">{verifyHost()}/certificado</strong> con el código{" "}
+                  <strong className="font-mono tracking-wider text-[#2B211C]">{sheet.code}</strong>
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="relative flex flex-col items-center justify-between pt-[3.4cqi] pb-[2.6cqi]">
           <div className="flex flex-col items-center gap-[1.2cqi]">
-            <Seal medal={medal} palette={palette} animal={animal} year={certificate.year} />
-            {certificate.category ? (
+            <Seal
+              id={staff ? `seal-${kind}` : `seal-${medal}`}
+              label={staff?.seal ?? level.seal}
+              foil={staff ? { stops: STAFF_FOIL, ink: LEVELS.gold.ink! } : sealFoil(medal, palette)}
+              palette={palette}
+              animal={animal}
+              year={certificate.year}
+            />
+            {certificate.category && !staff ? (
               <p
                 className="px-[1.6cqi] py-[0.45cqi] text-[1.35cqi] font-bold uppercase tracking-[0.22em] text-[#FDFCFB]"
                 style={{ background: palette.dark }}
@@ -510,7 +690,7 @@ function CertificateSheet({ sheet, castorSrc, logos }: { sheet: Sheet; castorSrc
             ) : null}
           </div>
           <div className="flex flex-col items-center">
-            <img src={`/images/castores/${department ?? "estandar"}.webp`} alt="" className="max-h-[21cqi] w-auto object-contain" />
+            <img src={`/images/castores/${department ?? "estandar"}.webp`} alt="" className="max-h-[17.5cqi] w-auto object-contain" />
             {department ? (
               <p className="mt-[0.6cqi] text-[1.3cqi] font-bold uppercase tracking-[0.24em] text-[#C8861F]">
                 {DEPARTMENTS[department]}

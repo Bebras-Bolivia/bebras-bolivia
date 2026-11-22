@@ -627,8 +627,16 @@ const CertificateLogoSchema = z.object({
   height: z.number().min(2).max(12),
 });
 
+const CertificateSignatureSchema = z.object({
+  id: z.string().min(1).max(40),
+  src: CertificateLogoSrcSchema,
+  name: z.string().trim().min(1).max(80),
+  role: z.string().trim().max(80),
+});
+
 export const certificateSchema = z.object({
   logos: z.array(CertificateLogoSchema).max(8),
+  signatures: z.array(CertificateSignatureSchema).max(2).default([]),
 });
 
 // ── Schema registry (filename → schema) ──────────────────

@@ -18,6 +18,9 @@ function fromBase64(value: string) {
 }
 
 export type Certificate = {
+  kind?: "student" | "teacher" | "school";
+  students?: number | null;
+  teachers?: number | null;
   contest: string;
   year: number;
   issuedAt: string | null;

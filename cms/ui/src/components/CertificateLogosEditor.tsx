@@ -202,7 +202,8 @@ export default function CertificateLogosEditor() {
   const save = async () => {
     setBusy("save");
     try {
-      await window.API.saveContent("certificate.json", { logos });
+      const current = await window.API.getContent("certificate.json");
+      await window.API.saveContent("certificate.json", { ...current, logos });
       setSaved(logos);
       window.Toast.success("Logos guardados. El sitio se publicará en unos segundos.");
     } catch (err) {

@@ -47,6 +47,34 @@ const exportSchema = z.object({
       medal: z.enum(['gold', 'silver', 'bronze', 'honor', 'participation']).optional(),
     })
   ),
+  teachers: z
+    .array(
+      z.object({
+        code: z.string().min(4).max(32),
+        contestId: z.string().min(1),
+        name: z.string().min(1),
+        schools: z.array(z.string()),
+        place: z.string().nullable(),
+        department: z.string().nullable(),
+        students: z.number().int().min(0),
+      })
+    )
+    .optional()
+    .default([]),
+  schools: z
+    .array(
+      z.object({
+        code: z.string().min(4).max(32),
+        contestId: z.string().min(1),
+        school: z.string().min(1),
+        place: z.string().nullable(),
+        department: z.string().nullable(),
+        students: z.number().int().min(0),
+        teachers: z.number().int().min(0),
+      })
+    )
+    .optional()
+    .default([]),
 });
 
 type ExportedCertificate = z.infer<typeof exportSchema>['certificates'][number];
@@ -65,6 +93,8 @@ const DEPARTMENTS = [
 ] as const;
 const MEDALS = ['gold', 'silver', 'bronze', 'honor', 'participation'] as const;
 type Medal = (typeof MEDALS)[number];
+const KINDS = ['student', 'teacher', 'school'] as const;
+type Kind = (typeof KINDS)[number];
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
 
@@ -77,6 +107,8 @@ const optionalText = (max: number) =>
 
 const manualSchema = z
   .object({
+    kind: z.enum(KINDS).optional().default('student'),
+    students: z.coerce.number().int().min(0).max(100000).optional().nullable(),
     name: z
       .string()
       .transform((value) => value.replace(/\s+/g, ' ').trim())
@@ -121,9 +153,11 @@ const manualSchema = z
       .or(z.literal(''))
       .optional(),
   })
-  .refine((input) => input.distinction === 'participation' || Boolean(input.category), {
-    message: 'Elige la categoría: las medallas y la mención la muestran.',
-  });
+  .refine(
+    (input) =>
+      input.kind !== 'student' || input.distinction === 'participation' || Boolean(input.category),
+    { message: 'Elige la categoría: las medallas y la mención la muestran.' }
+  );
 
 type ContestRow = {
   id: string;
@@ -148,6 +182,8 @@ type ManualRow = {
 };
 
 type StoredCertificate = {
+  kind?: Kind;
+  students?: number | null;
   contest: string;
   year: number;
   issuedAt: string | null;
@@ -208,6 +244,7 @@ export function getCertificatesState() {
     const data = JSON.parse(row.data) as StoredCertificate;
     return {
       code: row.code,
+      kind: data.kind ?? 'student',
       name: data.participants[0] ?? '',
       contest: data.contest,
       year: data.year,
@@ -217,9 +254,32 @@ export function getCertificatesState() {
     };
   });
 
+  const staff = (
+    db
+      .query(
+        `SELECT x.code, x.data, c.title FROM certificates x JOIN certificate_contests c ON c.id = x.contest_id
+         WHERE json_extract(x.data, '$.kind') IN ('teacher', 'school')`
+      )
+      .all() as Array<{ code: string; data: string; title: string }>
+  )
+    .map((row) => {
+      const data = JSON.parse(row.data) as StoredCertificate;
+      return {
+        code: row.code,
+        kind: data.kind as 'teacher' | 'school',
+        name: data.participants[0] ?? '',
+        detail: data.kind === 'teacher' ? data.school : data.place,
+        students: data.students ?? 0,
+        contest: row.title,
+      };
+    })
+    .sort((left, right) => left.name.localeCompare(right.name, 'es'));
+
   return {
     sourceUrl: readSetting(SOURCE_KEY),
     syncedAt: readSetting(SYNCED_KEY),
+    teachers: staff.filter((item) => item.kind === 'teacher'),
+    schools: staff.filter((item) => item.kind === 'school'),
     total: contests.reduce((sum, contest) => sum + contest.count, 0) + manual.length,
     contests: contests.map((contest) => ({
       id: contest.id,
@@ -277,12 +337,14 @@ export async function addManualCertificate(raw: unknown, author: string) {
     questions: number;
     rankOf: null;
   } = {
+    kind: input.kind,
+    students: input.kind === 'student' ? null : (input.students ?? null),
     contest: input.contest,
     year: input.year,
     issuedAt: input.issuedAt ? `${input.issuedAt}T12:00:00Z` : null,
-    participants: [input.name],
-    category: input.category ?? '',
-    grade: input.grade,
+    participants: [input.kind === 'school' ? (school?.name ?? input.school ?? input.name) : input.name],
+    category: input.kind === 'student' ? (input.category ?? '') : '',
+    grade: input.kind === 'student' ? input.grade : null,
     school: school?.name ?? input.school,
     place: input.place,
     department: school?.department ?? input.department,
@@ -291,7 +353,7 @@ export async function addManualCertificate(raw: unknown, author: string) {
     questions: 0,
     rank: null,
     rankOf: null,
-    medal: input.distinction,
+    medal: input.kind === 'student' ? input.distinction : 'participation',
   };
 
   const code = uniqueCode();
@@ -403,9 +465,14 @@ export async function syncCertificates(author: string) {
       >
     ).map((row) => [row.code, { fileId: row.file_id, secret: row.secret }])
   );
-  const missing = [
-    ...new Set(data.certificates.map((certificate) => normalizeCode(certificate.code))),
-  ].filter((code) => !known.has(code));
+  const allCodes = [
+    ...data.certificates.map((certificate) => certificate.code),
+    ...data.teachers.map((teacher) => teacher.code),
+    ...data.schools.map((school) => school.code),
+  ];
+  const missing = [...new Set(allCodes.map((code) => normalizeCode(code)))].filter(
+    (code) => !known.has(code)
+  );
   for (let start = 0; start < missing.length; start += 64) {
     const batch = missing.slice(start, start + 64);
     const derived = await Promise.all(batch.map((code) => deriveCertificateSecrets(code)));
@@ -425,6 +492,58 @@ export async function syncCertificates(author: string) {
       data: JSON.stringify(publicCertificate(certificate, contest)),
       file_id: secrets.fileId,
       secret: secrets.secret,
+    });
+  }
+
+  const staffRow = (
+    code: string,
+    contestId: string,
+    certificate: Record<string, unknown>
+  ) => {
+    const contest = contestsById.get(contestId);
+    if (!contest) return;
+    const normalized = normalizeCode(code);
+    const secrets = known.get(normalized)!;
+    rows.push({
+      contest_id: contest.id,
+      code: normalized,
+      data: JSON.stringify({
+        ...certificate,
+        contest: contest.title,
+        year: contest.year,
+        issuedAt: contest.resultsPublishedAt ?? null,
+        category: '',
+        grade: null,
+        score: 0,
+        correct: 0,
+        questions: 0,
+        rank: null,
+        rankOf: null,
+        medal: 'participation',
+      }),
+      file_id: secrets.fileId,
+      secret: secrets.secret,
+    });
+  };
+  for (const teacher of data.teachers) {
+    staffRow(teacher.code, teacher.contestId, {
+      kind: 'teacher',
+      participants: [teacher.name],
+      school: teacher.schools.join(' · ') || null,
+      place: teacher.place,
+      department: teacher.department,
+      students: teacher.students,
+    });
+  }
+  for (const school of data.schools) {
+    staffRow(school.code, school.contestId, {
+      kind: 'school',
+      participants: [school.school],
+      school: school.school,
+      place: school.place,
+      department: school.department,
+      students: school.students,
+      teachers: school.teachers,
     });
   }
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import CertificateSchoolField, { type CatalogSchool } from './CertificateSchoolField';
 import CertificateLogosEditor from './CertificateLogosEditor';
+import CertificateSignaturesEditor from './CertificateSignaturesEditor';
 
 type CertificateContest = {
   id: string;
@@ -10,8 +11,11 @@ type CertificateContest = {
   syncedAt: string;
 };
 
+type Kind = 'student' | 'teacher' | 'school';
+
 type ManualCertificate = {
   code: string;
+  kind: Kind;
   name: string;
   contest: string;
   year: number;
@@ -26,10 +30,29 @@ type CertificatesState = {
   total: number;
   contests: CertificateContest[];
   manual: ManualCertificate[];
+  teachers: StaffCertificate[];
+  schools: StaffCertificate[];
   siteUrl: string | null;
 };
 
+type StaffCertificate = {
+  code: string;
+  kind: 'teacher' | 'school';
+  name: string;
+  detail: string | null;
+  students: number;
+  contest: string;
+};
+
+const KINDS: Array<[Kind, string]> = [
+  ['student', 'Estudiante'],
+  ['teacher', 'Maestro'],
+  ['school', 'Colegio'],
+];
+
 type ManualForm = {
+  kind: Kind;
+  students: string;
   name: string;
   contest: string;
   year: string;
@@ -111,6 +134,8 @@ function emptyForm(state: CertificatesState | null): ManualForm {
   const recent = state?.manual[0] ?? null;
   const contest = state?.contests[0] ?? null;
   return {
+    kind: 'student',
+    students: '',
     name: '',
     contest: recent?.contest ?? contest?.title ?? '',
     year: String(new Date().getFullYear()),
@@ -290,12 +315,19 @@ export default function CertificatesView({ icons }: Props) {
       const { school, schoolName, ...fields } = form;
       const data = await window.API.addManualCertificate({
         ...fields,
+        students: form.students.trim() ? Number(form.students) : null,
+        name: form.kind === 'school' ? form.school?.name || form.schoolName : form.name,
         school: schoolName,
         schoolCode: school?.code ?? '',
         year: Number(form.year),
       });
       setState(data);
-      setCreated({ code: data.code, name: form.name.replace(/\s+/g, ' ').trim() });
+      setCreated({
+        code: data.code,
+        name: (form.kind === 'school' ? form.school?.name || form.schoolName : form.name)
+          .replace(/\s+/g, ' ')
+          .trim(),
+      });
       setForm((current) => ({ ...current, name: '' }));
       requestAnimationFrame(() => nameInput.current?.focus());
       window.Toast.success('Certificado agregado. El sitio se publicará en unos segundos.');
@@ -362,8 +394,9 @@ export default function CertificatesView({ icons }: Props) {
               : `${state.total} certificado${state.total === 1 ? '' : 's'} en el sitio`}
           </h2>
           <p>
-            Los estudiantes ven el suyo en la página <strong>/certificado</strong> escribiendo su
-            código personal. Última actualización: {formatDate(state.syncedAt)}
+            Estudiantes, maestros y colegios ven el suyo en la página <strong>/certificado</strong>{' '}
+            con su código. Los maestros también lo encuentran en su perfil del concurso. Última
+            actualización: {formatDate(state.syncedAt)}
           </p>
         </div>
         <div className="publish-hero-actions">
@@ -485,7 +518,7 @@ export default function CertificatesView({ icons }: Props) {
               onClick={startAdding}
               disabled={busy !== null}
             >
-              Agregar persona
+              Agregar certificado
             </button>
           )}
         </div>
@@ -537,6 +570,25 @@ export default function CertificatesView({ icons }: Props) {
 
         {adding ? (
           <form onSubmit={addManual} style={{ marginBottom: '1rem' }}>
+            <div className="form-group">
+              <span className="form-label" style={{ display: 'block', marginBottom: '0.375rem' }}>
+                Certificado para
+              </span>
+              <div role="radiogroup" style={{ display: 'flex', gap: '0.5rem' }}>
+                {KINDS.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.kind === value}
+                    className={`btn btn-sm ${form.kind === value ? 'btn-primary' : 'btn-ghost'}`}
+                    onClick={() => setForm((current) => ({ ...current, kind: value }))}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div
               style={{
                 display: 'grid',
@@ -544,8 +596,10 @@ export default function CertificatesView({ icons }: Props) {
                 gap: '0 1rem',
               }}
             >
-              <div className="form-group">
-                <label htmlFor="manual-name">Nombre completo</label>
+              <div className="form-group" style={form.kind === 'school' ? { visibility: 'hidden' } : undefined}>
+                <label htmlFor="manual-name">
+                  {form.kind === 'teacher' ? 'Nombre del maestro' : 'Nombre completo'}
+                </label>
                 <input
                   id="manual-name"
                   ref={nameInput}
@@ -554,7 +608,7 @@ export default function CertificatesView({ icons }: Props) {
                   onChange={update('name')}
                   maxLength={80}
                   autoComplete="off"
-                  required
+                  required={form.kind !== 'school'}
                 />
               </div>
               <div className="form-group">
@@ -579,7 +633,9 @@ export default function CertificatesView({ icons }: Props) {
               }}
             >
               <div className="form-group">
-                <label htmlFor="manual-school">Colegio (opcional)</label>
+                <label htmlFor="manual-school">
+                  {form.kind === 'school' ? 'Colegio' : 'Colegio (opcional)'}
+                </label>
                 <CertificateSchoolField
                   id="manual-school"
                   department={form.department}
@@ -663,7 +719,21 @@ export default function CertificatesView({ icons }: Props) {
                   ))}
                 </datalist>
               </div>
-              <div className="form-group">
+              {form.kind === 'student' ? null : (
+                <div className="form-group">
+                  <label htmlFor="manual-students">Estudiantes (opcional)</label>
+                  <input
+                    id="manual-students"
+                    type="number"
+                    className="form-input"
+                    value={form.students}
+                    onChange={update('students')}
+                    min={0}
+                    max={100000}
+                  />
+                </div>
+              )}
+              <div className="form-group" style={form.kind === 'student' ? undefined : { display: 'none' }}>
                 <label htmlFor="manual-distinction">Tipo de certificado</label>
                 <select
                   id="manual-distinction"
@@ -678,7 +748,7 @@ export default function CertificatesView({ icons }: Props) {
                   ))}
                 </select>
               </div>
-              <div className="form-group">
+              <div className="form-group" style={form.kind === 'student' ? undefined : { display: 'none' }}>
                 <label htmlFor="manual-category">Categoría</label>
                 <select
                   id="manual-category"
@@ -696,7 +766,7 @@ export default function CertificatesView({ icons }: Props) {
                   ))}
                 </select>
               </div>
-              <div className="form-group">
+              <div className="form-group" style={form.kind === 'student' ? undefined : { display: 'none' }}>
                 <label htmlFor="manual-grade">Curso</label>
                 <select
                   id="manual-grade"
@@ -737,7 +807,13 @@ export default function CertificatesView({ icons }: Props) {
               <button
                 type="submit"
                 className="btn btn-primary btn-sm"
-                disabled={!form.name.trim() || !form.contest.trim() || busy !== null}
+                disabled={
+                  (form.kind === 'school'
+                    ? !(form.school || form.schoolName.trim())
+                    : !form.name.trim()) ||
+                  !form.contest.trim() ||
+                  busy !== null
+                }
               >
                 {busy === 'manual' ? 'Agregando...' : 'Agregar'}
               </button>
@@ -765,8 +841,13 @@ export default function CertificatesView({ icons }: Props) {
                     <h3>{certificate.name}</h3>
                     <p>
                       {[
+                        certificate.kind === 'student' || !certificate.kind
+                          ? null
+                          : KINDS.find(([value]) => value === certificate.kind)?.[1],
                         certificate.contest,
-                        distinctionLabel(certificate.distinction),
+                        certificate.kind === 'student' || !certificate.kind
+                          ? distinctionLabel(certificate.distinction)
+                          : null,
                         certificate.category,
                       ]
                         .filter(Boolean)
@@ -811,12 +892,143 @@ export default function CertificatesView({ icons }: Props) {
         )}
       </section>
 
+      <StaffCertificates
+        teachers={state.teachers ?? []}
+        schools={state.schools ?? []}
+        onCopy={copyLink}
+        linkOf={verifyLink}
+      />
+
       <section className="card">
         <div className="card-header">
           <div className="card-title">Logos de los organizadores</div>
         </div>
         <CertificateLogosEditor />
       </section>
+
+      <section className="card">
+        <div className="card-header">
+          <div className="card-title">Firmas</div>
+        </div>
+        <CertificateSignaturesEditor />
+      </section>
     </div>
+  );
+}
+
+function plain(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function StaffCertificates({
+  teachers,
+  schools,
+  onCopy,
+  linkOf,
+}: {
+  teachers: StaffCertificate[];
+  schools: StaffCertificate[];
+  onCopy: (code: string) => void;
+  linkOf: (code: string) => string;
+}) {
+  const [tab, setTab] = React.useState<'teacher' | 'school'>('teacher');
+  const [query, setQuery] = React.useState('');
+  if (teachers.length === 0 && schools.length === 0) return null;
+  const list = tab === 'teacher' ? teachers : schools;
+  const needle = plain(query);
+  const shown = needle
+    ? list.filter((item) => plain(`${item.name} ${item.detail ?? ''}`).includes(needle))
+    : list;
+
+  return (
+    <section className="card publish-changes-card">
+      <div
+        className="card-header"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.75rem',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div className="card-title">Maestros y colegios del concurso</div>
+        <div role="tablist" style={{ display: 'flex', gap: '0.5rem' }}>
+          {(
+            [
+              ['teacher', `Maestros (${teachers.length})`],
+              ['school', `Colegios (${schools.length})`],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              className={`btn btn-sm ${tab === value ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setTab(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <input
+        className="form-input"
+        style={{ marginBottom: '0.75rem' }}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder={tab === 'teacher' ? 'Buscar maestro o colegio' : 'Buscar colegio o ciudad'}
+        aria-label="Buscar"
+      />
+      <div className="publish-change-list">
+        {shown.map((item) => (
+          <article className="publish-change-item" key={item.code}>
+            <div className="publish-change-main">
+              <div style={{ minWidth: 0 }}>
+                <h3>{item.name}</h3>
+                <p>
+                  {[
+                    item.detail,
+                    `${item.students} estudiante${item.students === 1 ? '' : 's'}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: '0.5rem',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onCopy(item.code)}
+              >
+                Copiar enlace
+              </button>
+              <a
+                className="btn btn-ghost btn-sm"
+                href={linkOf(item.code)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir
+              </a>
+            </div>
+          </article>
+        ))}
+        {shown.length === 0 ? <p className="text-muted">No hay coincidencias.</p> : null}
+      </div>
+    </section>
   );
 }

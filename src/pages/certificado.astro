@@ -15,7 +15,7 @@ import certificateData from "@/data/certificate.json";
     />
 
     <main class="relative z-10 w-full min-h-[60vh] bg-bebras-paper pt-10 pb-20 lg:pt-14 dark:bg-zinc-950">
-      <CertificateLookup client:load castorSrc={castor.src} logos={certificateData.logos} />
+      <CertificateLookup client:load castorSrc={castor.src} logos={certificateData.logos} signatures={certificateData.signatures ?? []} />
     </main>
   </div>
 </Layout>
@@ -28,7 +28,7 @@ import certificateData from "@/data/certificate.json";
     }
     html,
     body {
-      height: 210mm !important;
+      height: 100vh !important;
       overflow: hidden !important;
     }
     body * {
@@ -41,8 +41,9 @@ import certificateData from "@/data/certificate.json";
     .certificate-sheet {
       position: fixed;
       inset: 0;
-      width: 297mm !important;
-      height: 210mm !important;
+      margin: auto;
+      width: min(100vw, calc(100vh * 297 / 210)) !important;
+      height: min(100vh, calc(100vw * 210 / 297)) !important;
       box-shadow: none !important;
       print-color-adjust: exact;
       -webkit-print-color-adjust: exact;
