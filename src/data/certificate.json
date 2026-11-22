@@ -12,5 +12,19 @@
       "alt": "Universidad Mayor de San Simón",
       "height": 5.6
     }
+  ],
+  "signatures": [
+    {
+      "id": "firma-vladimir",
+      "src": "/images/certificado/firma-vladimir-costas.svg",
+      "name": "MSc. Vladimir Costas Jáuregui",
+      "role": "Coordinador del Desafío Bebras Bolivia"
+    },
+    {
+      "id": "firma-mwsgd8xu",
+      "src": "/images/uploads/sponsor__1795389189648-firma-prueba.svg",
+      "name": "Dra. Patricia Romero Rodríguez",
+      "role": "Directora de Carrera de Informática"
+    }
   ]
 }

@@ -42,8 +42,8 @@
     }
   ],
   "cta": {
-    "label": "Inscribirse",
-    "href": "/registro"
+    "label": "Mi certificado",
+    "href": "/certificado"
   },
   "socialLinks": [
     {
