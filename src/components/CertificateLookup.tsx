@@ -921,10 +921,9 @@ function StaffSheet({
             key={slug}
             d={path}
             fill={palette.color}
-            fillOpacity={slug === department ? 0.13 : 0.045}
-            stroke={palette.color}
-            strokeOpacity={0.22}
-            strokeWidth={1.6}
+            fillOpacity={slug === department ? 0.15 : 0.075}
+            stroke="#FDFCFB"
+            strokeWidth={1.5}
             strokeLinejoin="round"
           />
         ))}
