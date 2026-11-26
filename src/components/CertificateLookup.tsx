@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 
 import { findCertificates, normalizeCode, type Certificate } from "@/lib/certificate-crypto";
 import { medalOf, type Medal } from "@/lib/certificate-distinction";
+import { BOLIVIA_DEPARTMENTS, BOLIVIA_VIEWBOX } from "@/lib/bolivia-map";
 
 type Sheet = { name: string; code: string; certificate: Certificate };
 
@@ -916,6 +917,20 @@ function StaffSheet({
       <Corner className="top-[2.05cqi] right-[2.05cqi]" color="#F8B93A" />
       <Corner className="bottom-[2.05cqi] left-[2.05cqi]" color="#F8B93A" />
       <Corner className="right-[2.05cqi] bottom-[2.05cqi]" color="#F8B93A" />
+
+      <svg viewBox={BOLIVIA_VIEWBOX} aria-hidden="true" className="absolute top-[8.5cqi] left-1/2 h-[54cqi] -translate-x-1/2">
+        {Object.entries(BOLIVIA_DEPARTMENTS).map(([slug, path]) => (
+          <path
+            key={slug}
+            d={path}
+            fill={palette.color}
+            fillOpacity={slug === department ? 0.22 : 0.06}
+            stroke="#FDFCFB"
+            strokeWidth={2}
+            strokeLinejoin="round"
+          />
+        ))}
+      </svg>
 
       <div className="absolute inset-[4.6cqi] flex flex-col items-center justify-between px-[4cqi] pt-[2.2cqi] pb-[1.6cqi] text-center">
         <div className="flex items-center justify-center gap-[1.6cqi]">
