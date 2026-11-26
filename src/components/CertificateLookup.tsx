@@ -902,9 +902,6 @@ function StaffSheet({
       className="certificate-sheet relative aspect-[297/210] w-full overflow-hidden bg-[#FDFCFB] text-[#2B211C] shadow-xl"
       style={{ containerType: "inline-size" }}
     >
-      <div className="absolute top-[-16cqi] left-[-14cqi] size-[34cqi] rounded-full bg-[#1B8F60]/[0.08]" />
-      <div className="absolute top-[-22cqi] right-[-12cqi] size-[38cqi] rounded-full" style={{ background: tint(palette.color, 0.92) }} />
-      <div className="absolute right-[-12cqi] bottom-[-18cqi] size-[44cqi] rounded-full bg-[#F8AE31]/15" />
       <div className="absolute inset-x-0 top-0 h-[1cqi]" style={{ background: TRICOLOR }} />
       <div className="absolute inset-x-0 bottom-0 h-[1cqi]" style={{ background: TRICOLOR }} />
 
@@ -918,15 +915,15 @@ function StaffSheet({
       <Corner className="bottom-[2.05cqi] left-[2.05cqi]" color="#F8B93A" />
       <Corner className="right-[2.05cqi] bottom-[2.05cqi]" color="#F8B93A" />
 
-      <svg viewBox={BOLIVIA_VIEWBOX} aria-hidden="true" className="absolute top-[8.5cqi] left-1/2 h-[54cqi] -translate-x-1/2">
+      <svg viewBox={BOLIVIA_VIEWBOX} aria-hidden="true" className="absolute top-[11cqi] left-1/2 h-[50cqi] -translate-x-1/2">
         {Object.entries(BOLIVIA_DEPARTMENTS).map(([slug, path]) => (
           <path
             key={slug}
             d={path}
             fill={palette.color}
-            fillOpacity={slug === department ? 0.22 : 0.06}
+            fillOpacity={slug === department ? 0.075 : 0.04}
             stroke="#FDFCFB"
-            strokeWidth={2}
+            strokeWidth={3}
             strokeLinejoin="round"
           />
         ))}
@@ -1008,7 +1005,7 @@ function StaffSheet({
             ))}
           </div>
           <div className="flex flex-col items-center justify-self-end">
-            <img src={`/images/castores/${department ?? "estandar"}.webp`} alt="" className="max-h-[12.5cqi] w-auto object-contain" />
+            <img src={`/images/castores/${department ?? "estandar"}.webp`} alt="" className="max-h-[9.5cqi] w-auto object-contain" />
             {department ? (
               <p className="mt-[0.4cqi] text-[1.1cqi] font-bold uppercase tracking-[0.24em] text-[#C8861F]">{DEPARTMENTS[department]}</p>
             ) : null}
