@@ -18,9 +18,10 @@ function fromBase64(value: string) {
 }
 
 export type Certificate = {
-  kind?: "student" | "teacher" | "school";
+  kind?: "student" | "teacher" | "school" | "roster";
   students?: number | null;
   teachers?: number | null;
+  roster?: Array<Omit<Certificate, "roster"> & { code: string }>;
   contest: string;
   year: number;
   issuedAt: string | null;

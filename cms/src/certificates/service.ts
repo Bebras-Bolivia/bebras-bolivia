@@ -57,6 +57,8 @@ const exportSchema = z.object({
         place: z.string().nullable(),
         department: z.string().nullable(),
         students: z.number().int().min(0),
+        studentCodes: z.array(z.string()).optional().default([]),
+        rosterCode: z.string().min(4).max(32).optional(),
       })
     )
     .optional()
@@ -450,7 +452,45 @@ function publicCertificate(
  * en la respuesta: los de años anteriores quedan aunque el concurso ya no los
  * tenga.
  */
-export async function syncCertificates(author: string) {
+function storedFingerprint() {
+  const rows = getDb()
+    .query('SELECT contest_id, code, data FROM certificates ORDER BY contest_id, code')
+    .all() as Array<{ contest_id: string; code: string; data: string }>;
+  return Bun.hash(rows.map((row) => `${row.contest_id}|${row.code}|${row.data}`).join('\n')).toString();
+}
+
+let syncing = false;
+
+export async function runCertificatesSync(author: string, options: { onlyIfChanged?: boolean } = {}) {
+  if (syncing) {
+    throw new CertificatesError('Ya se están actualizando los certificados.', 409);
+  }
+  syncing = true;
+  try {
+    return await syncCertificates(author, options);
+  } finally {
+    syncing = false;
+  }
+}
+
+const AUTO_SYNC_MINUTES = Number(process.env.CERTIFICATES_SYNC_MINUTES ?? 30);
+
+export function startCertificatesAutoSync() {
+  if (!Number.isFinite(AUTO_SYNC_MINUTES) || AUTO_SYNC_MINUTES <= 0) return;
+  const run = async () => {
+    if (!readSetting(SOURCE_KEY) || syncing) return;
+    try {
+      const result = await runCertificatesSync('Actualización automática', { onlyIfChanged: true });
+      if (result.changed) console.log(`[Certificates] Actualización automática: ${result.received} certificados.`);
+    } catch (err) {
+      console.error('[Certificates] Actualización automática falló:', err instanceof Error ? err.message : err);
+    }
+  };
+  setTimeout(run, 60_000);
+  setInterval(run, AUTO_SYNC_MINUTES * 60_000);
+}
+
+async function syncCertificates(author: string, options: { onlyIfChanged?: boolean } = {}) {
   const sourceUrl = readSetting(SOURCE_KEY);
   if (!sourceUrl) {
     throw new CertificatesError('Primero pega el enlace de certificados del concurso.');
@@ -468,6 +508,7 @@ export async function syncCertificates(author: string) {
   const allCodes = [
     ...data.certificates.map((certificate) => certificate.code),
     ...data.teachers.map((teacher) => teacher.code),
+    ...data.teachers.flatMap((teacher) => (teacher.rosterCode ? [teacher.rosterCode] : [])),
     ...data.schools.map((school) => school.code),
   ];
   const missing = [...new Set(allCodes.map((code) => normalizeCode(code)))].filter(
@@ -525,7 +566,30 @@ export async function syncCertificates(author: string) {
       secret: secrets.secret,
     });
   };
+  const studentByCode = new Map(
+    data.certificates.map((certificate) => [normalizeCode(certificate.code), certificate])
+  );
   for (const teacher of data.teachers) {
+    const contest = contestsById.get(teacher.contestId);
+    const roster = contest
+      ? teacher.studentCodes.flatMap((code) => {
+          const certificate = studentByCode.get(normalizeCode(code));
+          return certificate && certificate.contestId === teacher.contestId
+            ? [{ ...publicCertificate(certificate, contest), code: normalizeCode(code) }]
+            : [];
+        })
+      : [];
+    if (teacher.rosterCode && roster.length > 0) {
+      staffRow(teacher.rosterCode, teacher.contestId, {
+        kind: 'roster',
+        participants: [teacher.name],
+        school: teacher.schools.join(' · ') || null,
+        place: teacher.place,
+        department: teacher.department,
+        students: roster.length,
+        roster,
+      });
+    }
     staffRow(teacher.code, teacher.contestId, {
       kind: 'teacher',
       participants: [teacher.name],
@@ -547,6 +611,7 @@ export async function syncCertificates(author: string) {
     });
   }
 
+  const before = storedFingerprint();
   const upsertContest = db.query(
     `INSERT INTO certificate_contests (id, title, year, results_published_at, synced_at) VALUES (?, ?, ?, ?, datetime('now'))
      ON CONFLICT(id) DO UPDATE SET title = excluded.title, year = excluded.year, results_published_at = excluded.results_published_at, synced_at = excluded.synced_at`
@@ -569,10 +634,14 @@ export async function syncCertificates(author: string) {
   })();
   writeSetting(SYNCED_KEY, new Date().toISOString());
 
-  await writeCertificateFiles();
-  queueAutoPublish(author);
+  const changed = storedFingerprint() !== before;
+  if (changed || !options.onlyIfChanged) {
+    await writeCertificateFiles();
+    queueAutoPublish(author);
+  }
   return {
     ...getCertificatesState(),
+    changed,
     received: rows.length,
     receivedContests: data.contests.length,
   };

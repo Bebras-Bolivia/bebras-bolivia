@@ -17,6 +17,7 @@ import { initializePublishScheduler } from "./publish/service.js";
 import { initializePublishedState } from "./publish/published-state.js";
 import { previewRouter } from "./preview/routes.js";
 import { certificatesRouter } from "./certificates/routes.js";
+import { startCertificatesAutoSync } from "./certificates/service.js";
 import { isDevServerRunning, getDevServerUrl, stopDevServer } from "./preview/service.js";
 import { startDailyBackupScheduler, stopDailyBackupScheduler } from "./snapshots/service.js";
 import { CONTENT_FILES } from "./content/schemas.js";
@@ -377,6 +378,7 @@ async function boot() {
   initializePublishScheduler();
   await syncAdminFromEnv();
   startDailyBackupScheduler();
+  startCertificatesAutoSync();
   app.listen(config.port, config.host, () => {
     console.log(`\nBebras CMS running at http://${config.host}:${config.port}${withBasePath("/")}`);
     console.log(`Environment: ${config.nodeEnv}`);

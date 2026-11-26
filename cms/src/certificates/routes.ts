@@ -6,7 +6,7 @@ import {
   removeContest,
   removeManualCertificate,
   saveSourceUrl,
-  syncCertificates,
+  runCertificatesSync,
 } from "./service.js";
 import { searchSchools } from "./schools.js";
 
@@ -25,8 +25,6 @@ function fail(res: Response, err: unknown) {
   res.status(500).json({ error: "No se pudo completar la operación." });
 }
 
-let syncing = false;
-
 certificatesRouter.get("/", (_req, res) => {
   try {
     res.json(getCertificatesState());
@@ -44,17 +42,10 @@ certificatesRouter.put("/source", (req, res) => {
 });
 
 certificatesRouter.post("/sync", async (req, res) => {
-  if (syncing) {
-    res.status(409).json({ error: "Ya se están actualizando los certificados." });
-    return;
-  }
-  syncing = true;
   try {
-    res.json(await syncCertificates(authorOf(req)));
+    res.json(await runCertificatesSync(authorOf(req)));
   } catch (err) {
     fail(res, err);
-  } finally {
-    syncing = false;
   }
 });
 
