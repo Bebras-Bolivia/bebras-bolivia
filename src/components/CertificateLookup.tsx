@@ -669,10 +669,6 @@ function schoolTitle(name: string) {
   return SCHOOL_PREFIX.test(name.trim()) ? name : `Unidad Educativa ${name}`;
 }
 
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 function Signature({ signature, pair }: { signature: CertificateSignature; pair: boolean }) {
   return (
     <div className={`flex flex-col items-center text-center ${pair ? "w-[17cqi]" : "w-[22cqi]"}`}>
@@ -898,8 +894,6 @@ function StaffSheet({
   const palette = staff.palette;
   const name = kind === "school" ? schoolTitle(sheet.name) : sheet.name;
   const origin = (kind === "school" ? [certificate.place] : [certificate.school, certificate.place]).filter(Boolean).join(" · ");
-  const students = certificate.students ?? 0;
-  const teachers = certificate.teachers ?? 0;
   const department = certificate.department && DEPARTMENTS[certificate.department] ? certificate.department : null;
 
   return (
@@ -963,19 +957,12 @@ function StaffSheet({
           <p className="mt-[1.4cqi] max-w-[66cqi] text-[1.95cqi] leading-relaxed text-balance">
             {kind === "teacher" ? (
               <>
-                por acompañar a {students > 0 ? <strong>{plural(students, "estudiante", "estudiantes")}</strong> : "sus estudiantes"} en el{" "}
-                <strong>{certificate.contest}</strong>.
+                por acompañar a sus estudiantes en el <strong>{certificate.contest}</strong>, promoviendo el pensamiento computacional.
               </>
             ) : (
               <>
-                por su participación en el <strong>{certificate.contest}</strong>
-                {students > 0 ? (
-                  <>
-                    {" "}
-                    con <strong>{plural(students, "estudiante", "estudiantes")}</strong>
-                  </>
-                ) : null}
-                {teachers > 1 ? <> y {plural(teachers, "maestro", "maestros")}</> : null}.
+                por su participación en el <strong>{certificate.contest}</strong>, impulsando el pensamiento computacional en su comunidad
+                educativa.
               </>
             )}
           </p>
