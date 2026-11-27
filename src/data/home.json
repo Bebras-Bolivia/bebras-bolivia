@@ -35,7 +35,7 @@
           "range": "5 a 8 años",
           "color": "red",
           "imageKey": "guacamayo",
-          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Ara_ararauna_en_los_llanos_de_Moxos.jpg",
+          "imageUrl": "/images/categorias-fotos/guacamayo.webp",
           "author": "Borochirebelde",
           "authorUrl": "https://commons.wikimedia.org/wiki/File:Ara_ararauna_en_los_llanos_de_Moxos.jpg"
         },
@@ -44,7 +44,7 @@
           "range": "8 a 10 años",
           "color": "yellow",
           "imageKey": "capibara",
-          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Familia_de_capibaras_al_borde_del_rio_en_el_parque_Nacional_Madidi.jpg",
+          "imageUrl": "/images/categorias-fotos/capibara.webp",
           "author": "Ludwinsiles",
           "authorUrl": "https://commons.wikimedia.org/wiki/File:Familia_de_capibaras_al_borde_del_rio_en_el_parque_Nacional_Madidi.jpg"
         },
@@ -53,7 +53,7 @@
           "range": "10 a 12 años",
           "color": "green",
           "imageKey": "titi",
-          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Plecturocebus_donacophilus_143025465.jpg",
+          "imageUrl": "/images/categorias-fotos/titi.webp",
           "author": "Kozue Kawakami",
           "authorUrl": "https://commons.wikimedia.org/wiki/File:Plecturocebus_donacophilus_143025465.jpg"
         },
@@ -62,7 +62,7 @@
           "range": "12 a 14 años",
           "color": "blue",
           "imageKey": "jucumari",
-          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Tremarctos_ornatus_165975083.jpg",
+          "imageUrl": "/images/categorias-fotos/jucumari.webp",
           "author": "Jonathan Candil Mendez",
           "authorUrl": "https://commons.wikimedia.org/wiki/File:Tremarctos_ornatus_165975083.jpg"
         },
@@ -71,7 +71,7 @@
           "range": "14 a 16 años",
           "color": "blue",
           "imageKey": "yaguarete",
-          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/2/27/Kubai_Jaguar_%28Panthera_onca%29.jpg",
+          "imageUrl": "/images/categorias-fotos/yaguarete.webp",
           "author": "MauMirror",
           "authorUrl": "https://commons.wikimedia.org/wiki/File:Kubai_Jaguar_(Panthera_onca).jpg"
         },
@@ -80,7 +80,7 @@
           "range": "17 a 18 años",
           "color": "gray",
           "imageKey": "kuntur",
-          "imageUrl": "https://bolivia.wcs.org/Portals/14/IMG_8210.jpg",
+          "imageUrl": "/images/categorias-fotos/kuntur-home.webp",
           "author": "WCS Bolivia",
           "authorUrl": "https://bolivia.wcs.org/"
         }
