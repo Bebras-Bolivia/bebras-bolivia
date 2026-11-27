@@ -99,10 +99,16 @@ export default function CertificateLookup({
     setDownloading(true);
     setDownloadFailed(false);
     try {
-      const [{ toPng }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
-      const image = await toPng(node, { pixelRatio: 2800 / node.offsetWidth, cacheBust: true, style: { boxShadow: "none" } });
+      const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
+      const image = await toJpeg(node, {
+        pixelRatio: 2400 / node.offsetWidth,
+        quality: 0.88,
+        backgroundColor: "#ffffff",
+        cacheBust: true,
+        style: { boxShadow: "none" },
+      });
       const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-      pdf.addImage(image, "PNG", 0, 0, 297, 210);
+      pdf.addImage(image, "JPEG", 0, 0, 297, 210, undefined, "FAST");
       pdf.save(`${certificateFileName(current)}.pdf`);
     } catch {
       setDownloadFailed(true);
