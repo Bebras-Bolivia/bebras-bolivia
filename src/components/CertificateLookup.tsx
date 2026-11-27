@@ -101,8 +101,8 @@ export default function CertificateLookup({
     try {
       const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
       const image = await toJpeg(node, {
-        pixelRatio: 2400 / node.offsetWidth,
-        quality: 0.88,
+        pixelRatio: 3508 / node.offsetWidth,
+        quality: 0.93,
         backgroundColor: "#ffffff",
         cacheBust: true,
         style: { boxShadow: "none" },
