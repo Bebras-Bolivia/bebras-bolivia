@@ -53,6 +53,19 @@ function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+const fontCssByKind = new Map<string, Promise<string>>();
+
+async function captureOptions(node: HTMLElement, kind = "student") {
+  const { getFontEmbedCSS } = await import("html-to-image");
+  let fontCss = fontCssByKind.get(kind);
+  if (!fontCss) {
+    fontCss = getFontEmbedCSS(node);
+    fontCssByKind.set(kind, fontCss);
+    fontCss.catch(() => fontCssByKind.delete(kind));
+  }
+  return { fontEmbedCSS: await fontCss, style: { boxShadow: "none" } };
+}
+
 async function readySheet(container: HTMLElement | null) {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     const node = container?.querySelector<HTMLElement>(".certificate-sheet");
@@ -101,11 +114,11 @@ export default function CertificateLookup({
     try {
       const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
       const image = await toJpeg(node, {
+        ...(await captureOptions(node, current.certificate.kind)),
         pixelRatio: 3508 / node.offsetWidth,
         quality: 0.93,
         backgroundColor: "#ffffff",
         cacheBust: true,
-        style: { boxShadow: "none" },
       });
       const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
       pdf.addImage(image, "JPEG", 0, 0, 297, 210, undefined, "FAST");
@@ -187,13 +200,16 @@ export default function CertificateLookup({
           filesRef.current = {};
           namesRef.current = new Set();
         }
-        const node = await readySheet(batchRef.current);
+        const item = batch.items[batch.index];
         const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
-        const image = await toJpeg(node, { pixelRatio: 1754 / node.offsetWidth, quality: 0.9, style: { boxShadow: "none" } });
+        const capture = async () => {
+          const node = await readySheet(batchRef.current);
+          return toJpeg(node, { ...(await captureOptions(node, item.certificate.kind)), pixelRatio: 1754 / node.offsetWidth, quality: 0.9 });
+        };
+        const image = await capture().catch(capture);
         if (cancelled) return;
         const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
         pdf.addImage(image, "JPEG", 0, 0, 297, 210);
-        const item = batch.items[batch.index];
         filesRef.current[uniqueFileName(certificateFileName(item), "pdf", namesRef.current)] = new Uint8Array(pdf.output("arraybuffer"));
         if (batch.index + 1 < batch.items.length) {
           setBatch({ ...batch, index: batch.index + 1 });
