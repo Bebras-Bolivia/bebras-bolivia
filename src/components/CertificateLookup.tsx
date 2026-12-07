@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import QRCode from "qrcode";
+import type { Zip } from "fflate";
 
 import { findCertificates, normalizeCode, type Certificate } from "@/lib/certificate-crypto";
 import { medalOf, type Medal } from "@/lib/certificate-distinction";
@@ -24,6 +25,8 @@ function issuedLabel(certificate: Certificate) {
 }
 
 type Batch = { items: Sheet[]; index: number; title: string };
+
+type Archive = { zip: Zip; done: Promise<Blob[]> };
 
 function cleanFileName(value: string) {
   return value.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
@@ -101,7 +104,7 @@ export default function CertificateLookup({
   const [reveal, setReveal] = useState(0);
   const [batch, setBatch] = useState<Batch | null>(null);
   const batchRef = useRef<HTMLDivElement>(null);
-  const filesRef = useRef<Record<string, Uint8Array>>({});
+  const archiveRef = useRef<Archive | null>(null);
   const namesRef = useRef(new Set<string>());
   const autoRef = useRef(false);
   const scrollTargetRef = useRef("certificado-resultado");
@@ -196,33 +199,51 @@ export default function CertificateLookup({
     let cancelled = false;
     void (async () => {
       try {
-        if (batch.index === 0) {
-          filesRef.current = {};
+        const [{ toJpeg }, { jsPDF }, { Zip, ZipPassThrough }] = await Promise.all([
+          import("html-to-image"),
+          import("jspdf"),
+          import("fflate"),
+        ]);
+        if (batch.index === 0 || !archiveRef.current) {
           namesRef.current = new Set();
+          const parts: Blob[] = [];
+          let zip!: Zip;
+          const done = new Promise<Blob[]>((resolve, reject) => {
+            zip = new Zip((error, chunk, final) => {
+              if (error) return reject(error);
+              parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]));
+              if (final) resolve(parts);
+            });
+          });
+          done.catch(() => undefined);
+          archiveRef.current = { zip, done };
         }
+        const archive = archiveRef.current;
         const item = batch.items[batch.index];
-        const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
         const capture = async () => {
           const node = await readySheet(batchRef.current);
-          return toJpeg(node, { ...(await captureOptions(node, item.certificate.kind)), pixelRatio: 2339 / node.offsetWidth, quality: 0.9 });
+          return toJpeg(node, { ...(await captureOptions(node, item.certificate.kind)), pixelRatio: 3508 / node.offsetWidth, quality: 0.9 });
         };
         const image = await capture().catch(capture);
         if (cancelled) return;
         const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-        pdf.addImage(image, "JPEG", 0, 0, 297, 210);
-        filesRef.current[uniqueFileName(certificateFileName(item), "pdf", namesRef.current)] = new Uint8Array(pdf.output("arraybuffer"));
+        pdf.addImage(image, "JPEG", 0, 0, 297, 210, undefined, "FAST");
+        const entry = new ZipPassThrough(uniqueFileName(certificateFileName(item), "pdf", namesRef.current));
+        archive.zip.add(entry);
+        entry.push(new Uint8Array(pdf.output("arraybuffer")), true);
         if (batch.index + 1 < batch.items.length) {
           setBatch({ ...batch, index: batch.index + 1 });
           return;
         }
-        const { zipSync } = await import("fflate");
-        const zip = zipSync(filesRef.current, { level: 0 });
-        saveBlob(new Blob([zip], { type: "application/zip" }), `${cleanFileName(`Certificados Bebras ${batch.items[0].certificate.year} - Estudiantes de ${batch.title}`)}.zip`);
-        filesRef.current = {};
+        archive.zip.end();
+        const parts = await archive.done;
+        archiveRef.current = null;
+        saveBlob(new Blob(parts, { type: "application/zip" }), `${cleanFileName(`Certificados Bebras ${batch.items[0].certificate.year} - Estudiantes de ${batch.title}`)}.zip`);
         setBatch(null);
       } catch {
         if (cancelled) return;
-        filesRef.current = {};
+        archiveRef.current?.zip.terminate();
+        archiveRef.current = null;
         setBatch(null);
         setDownloadFailed(true);
       }
