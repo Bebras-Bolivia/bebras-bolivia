@@ -204,7 +204,7 @@ export default function CertificateLookup({
         const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
         const capture = async () => {
           const node = await readySheet(batchRef.current);
-          return toJpeg(node, { ...(await captureOptions(node, item.certificate.kind)), pixelRatio: 1754 / node.offsetWidth, quality: 0.9 });
+          return toJpeg(node, { ...(await captureOptions(node, item.certificate.kind)), pixelRatio: 2339 / node.offsetWidth, quality: 0.9 });
         };
         const image = await capture().catch(capture);
         if (cancelled) return;
