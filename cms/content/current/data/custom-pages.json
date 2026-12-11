@@ -147,6 +147,18 @@
         "subtitle": "Agrega una descripción para esta página."
       },
       "components": []
+    },
+    {
+      "id": "holaaa",
+      "title": "holaaa",
+      "slug": "holaaa",
+      "active": true,
+      "header": {
+        "tag": "Página",
+        "heading": "holaaa",
+        "subtitle": "Agrega una descripción para esta página."
+      },
+      "components": []
     }
   ]
 }

@@ -44,6 +44,11 @@
       "label": "hola",
       "href": "/hola",
       "active": true
+    },
+    {
+      "label": "holaaa",
+      "href": "/holaaa",
+      "active": true
     }
   ],
   "cta": {
