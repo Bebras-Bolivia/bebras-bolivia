@@ -39,6 +39,11 @@
       "label": "Contacto",
       "href": "/contacto",
       "active": true
+    },
+    {
+      "label": "hola",
+      "href": "/hola",
+      "active": true
     }
   ],
   "cta": {

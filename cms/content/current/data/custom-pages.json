@@ -135,6 +135,18 @@
           ]
         }
       ]
+    },
+    {
+      "id": "hola",
+      "title": "hola",
+      "slug": "hola",
+      "active": true,
+      "header": {
+        "tag": "Página",
+        "heading": "hola",
+        "subtitle": "Agrega una descripción para esta página."
+      },
+      "components": []
     }
   ]
 }
