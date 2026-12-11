@@ -49,6 +49,11 @@
       "label": "holaaa",
       "href": "/holaaa",
       "active": true
+    },
+    {
+      "label": "mundo",
+      "href": "/mundo",
+      "active": true
     }
   ],
   "cta": {
