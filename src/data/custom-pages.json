@@ -159,18 +159,6 @@
         "subtitle": "Agrega una descripción para esta página."
       },
       "components": []
-    },
-    {
-      "id": "mundo",
-      "title": "mundo",
-      "slug": "mundo",
-      "active": true,
-      "header": {
-        "tag": "Página",
-        "heading": "mundo",
-        "subtitle": "Agrega una descripción para esta página."
-      },
-      "components": []
     }
   ]
 }
