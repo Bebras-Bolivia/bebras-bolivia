@@ -140,7 +140,7 @@
       "id": "hola",
       "title": "hola",
       "slug": "hola",
-      "active": true,
+      "active": false,
       "header": {
         "tag": "Página",
         "heading": "hola",
@@ -152,7 +152,7 @@
       "id": "holaaa",
       "title": "holaaa",
       "slug": "holaaa",
-      "active": true,
+      "active": false,
       "header": {
         "tag": "Página",
         "heading": "holaaa",
