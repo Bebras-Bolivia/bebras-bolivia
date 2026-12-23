@@ -33,6 +33,7 @@ export type ComplexNode =
       addOptions: Array<{ value: string; label: string }>;
       componentPicker?: boolean;
       buttonLabel?: string;
+      busyLabel?: string;
       description?: string;
       removable?: boolean;
       /**
@@ -59,7 +60,7 @@ interface Props {
   nodes: ComplexNode[];
   icons: Record<string, string>;
   onFieldChange: (path: string, value: string | number | boolean) => void;
-  onAddArrayItem: (path: string, selectedType: string | null, componentPicker?: boolean) => void;
+  onAddArrayItem: (path: string, selectedType: string | null, componentPicker?: boolean) => void | Promise<void>;
   onRemoveArrayItem: (path: string, idx: number) => void;
   onToggleArrayCollapse: (itemPath: string, expanded: boolean) => void;
   onMoveArrayItem: (path: string, fromIdx: number, toIdx: number) => void;
@@ -341,8 +342,23 @@ function collectExpandedState(nodes: ComplexNode[], state = new Map<string, bool
 function ArrayNode(props: RendererProps & { node: Extract<ComplexNode, { kind: "array" }> }) {
   const { node, icons, onAddArrayItem, onRemoveArrayItem, onToggleArrayCollapse, onMoveArrayItem, onItemAction, expandedItems, setExpandedItems } = props;
   const [dragFrom, setDragFrom] = React.useState<number | null>(null);
+  const [pendingItem, setPendingItem] = React.useState<string | null>(null);
+  const mounted = React.useRef(true);
+  React.useEffect(() => () => {
+    mounted.current = false;
+  }, []);
 
   const locked = node.locked === true;
+
+  const runItemAction = async (itemPath: string, idx: number, actionId: string) => {
+    if (pendingItem) return;
+    setPendingItem(itemPath);
+    try {
+      await onItemAction(node.path, idx, actionId);
+    } finally {
+      if (mounted.current) setPendingItem(null);
+    }
+  };
 
   return (
     <div className="field-section">
@@ -475,6 +491,9 @@ function ArrayNode(props: RendererProps & { node: Extract<ComplexNode, { kind: "
                 </span>
                 {(item.actions?.length || (item.collapsible && !locked && node.removable !== false)) ? (
                   <span className="array-item-header-right">
+                    {pendingItem === item.itemPath ? (
+                      <span className="array-item-pending" role="status">Guardando…</span>
+                    ) : null}
                     {item.actions?.map((action) => (
                       <button
                         type="button"
@@ -482,9 +501,10 @@ function ArrayNode(props: RendererProps & { node: Extract<ComplexNode, { kind: "
                         title={action.label}
                         className={`btn ${action.tone === "danger" ? "btn-danger" : "btn-ghost"} btn-sm${action.icon ? " btn-icon-only" : ""}`}
                         key={action.id}
+                        disabled={pendingItem !== null}
                         onClick={(event) => {
                           event.stopPropagation();
-                          void onItemAction(node.path, item.idx, action.id);
+                          void runItemAction(item.itemPath, item.idx, action.id);
                         }}
                       >
                         {action.icon ? <span dangerouslySetInnerHTML={{ __html: icons[action.icon] || "" }}></span> : action.label}
@@ -544,6 +564,7 @@ function ArrayNode(props: RendererProps & { node: Extract<ComplexNode, { kind: "
           options={node.addOptions}
           showSelect={!node.componentPicker && node.addOptions.length > 0}
           buttonLabel={node.buttonLabel || "Agregar"}
+          busyLabel={node.busyLabel}
           onAdd={(selectedType) => onAddArrayItem(node.path, selectedType, node.componentPicker)}
         />
       )}

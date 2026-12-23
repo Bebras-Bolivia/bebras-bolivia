@@ -114,7 +114,7 @@ contentRouter.post("/custom-pages/create", async (req: Request, res: Response) =
         id: slug,
         title,
         slug,
-        active: true,
+        active: false,
         header: {
           tag: "Página",
           heading: title,
@@ -148,8 +148,6 @@ contentRouter.post("/custom-pages/create", async (req: Request, res: Response) =
       console.error("Warning: failed to sync new custom page to landing:", syncError);
     }
     res.status(201).json({ page });
-    const author = (req as Request & { user?: { name?: string } }).user?.name ?? "CMS auto-publish";
-    queueAutoPublish(author);
   } catch (err) {
     if (err instanceof ContentValidationError) {
       res.status(err.status).json({ error: err.message, details: err.details });
@@ -328,7 +326,7 @@ contentRouter.put("/custom-pages/:id", async (req: Request, res: Response) => {
       throw new ContentError("No se puede cambiar la ruta de una página existente", 400);
     }
 
-    await withContentMutation(async () => {
+    const isActive = await withContentMutation(async () => {
       const currentPages = (await readContentFile("custom-pages.json")) as {
         pages?: Array<{ id: string; title: string; slug: string; active?: boolean }>;
       };
@@ -365,6 +363,7 @@ contentRouter.put("/custom-pages/:id", async (req: Request, res: Response) => {
         await writeContentFile("custom-pages.json", currentPages);
         throw error;
       }
+      return nextPage.active;
     });
 
     try {
@@ -375,7 +374,8 @@ contentRouter.put("/custom-pages/:id", async (req: Request, res: Response) => {
     } catch (syncError) {
       console.error("Warning: failed to sync custom page to landing:", syncError);
     }
-    res.json({ ok: true, autoPublishQueued: true });
+    res.json({ ok: true, autoPublishQueued: isActive });
+    if (!isActive) return;
     const author = (req as Request & { user?: { name?: string } }).user?.name ?? "CMS auto-publish";
     queueAutoPublish(author);
   } catch (err) {

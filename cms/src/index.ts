@@ -18,7 +18,7 @@ import { initializePublishedState } from "./publish/published-state.js";
 import { previewRouter } from "./preview/routes.js";
 import { certificatesRouter } from "./certificates/routes.js";
 import { startCertificatesAutoSync } from "./certificates/service.js";
-import { isDevServerRunning, getDevServerUrl, stopDevServer } from "./preview/service.js";
+import { isDevServerRunning, getDevServerUrl, stopDevServer, touchPreview } from "./preview/service.js";
 import { startDailyBackupScheduler, stopDailyBackupScheduler } from "./snapshots/service.js";
 import { CONTENT_FILES } from "./content/schemas.js";
 
@@ -147,6 +147,7 @@ app.get("/api/health", (_req, res) => {
 const landingDistDir = resolve(config.landingDir, "dist");
 
 app.use("/preview-site", requireAuth, async (req, res, next) => {
+  touchPreview();
   if (!isDevServerRunning()) {
     // Fallback: serve from static build (for when dev server is not running)
     return next();

@@ -38,6 +38,13 @@ test.beforeAll(async () => {
     ).ok
   ).toBe(true);
   expect(
+    (
+      await sandbox.request('/api/content/custom-pages/pagina-de-prueba/status', 'PUT', {
+        active: true,
+      })
+    ).ok
+  ).toBe(true);
+  expect(
     (await sandbox.request('/api/content/custom-pages/create', 'POST', { title: 'Página oculta' }))
       .ok
   ).toBe(true);

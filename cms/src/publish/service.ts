@@ -5,7 +5,7 @@ import { execFile } from "child_process";
 import { config } from "../config.js";
 import { getDb, type PublishLogRow, type ScheduledPublishRow } from "../db/index.js";
 import { createSnapshot } from "../snapshots/service.js";
-import { isDevServerRunning, stopDevServer, startDevServer } from "../preview/service.js";
+import { isDevServerRunning, stopDevServer, startDevServer, previewRecentlyUsed } from "../preview/service.js";
 import { preserveDiacritics } from "../content/preserve-text.js";
 import { CONTENT_FILES } from "../content/schemas.js";
 import { copyUtf8TextFile } from "../lib/utf8-files.js";
@@ -228,6 +228,7 @@ export async function publish(author: string): Promise<PublishLogRow> {
 
   // Stop the Astro dev server if running — can't run build and dev simultaneously
   const wasDevServerRunning = isDevServerRunning();
+  const restartPreview = wasDevServerRunning && previewRecentlyUsed();
   if (wasDevServerRunning) {
     console.log("[Publish] Stopping dev server for build...");
     stopDevServer();
@@ -331,7 +332,7 @@ export async function publish(author: string): Promise<PublishLogRow> {
     isPublishing = false;
 
     // Restart the dev server if it was running before publish
-    if (wasDevServerRunning) {
+    if (restartPreview) {
       console.log("[Publish] Restarting dev server...");
       startDevServer().catch((err) => {
         console.error("[Publish] Failed to restart dev server:", err);

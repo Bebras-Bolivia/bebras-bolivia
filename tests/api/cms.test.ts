@@ -180,6 +180,7 @@ test('API-06 [CMS-03] CRUD página personalizada y navegación', async () => {
     { title: 'Página de pruebas' },
     201
   );
+  expect(page.active).toBe(false);
   await json('/api/content/custom-pages/create', 'POST', { title: 'Página de pruebas' }, 409);
   await json(`/api/content/custom-pages/${page.id}`, 'PUT', {
     ...page,

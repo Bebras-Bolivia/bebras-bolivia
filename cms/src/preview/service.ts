@@ -16,7 +16,28 @@ let devServerStarting = false;
 let devServerError: string | null = null;
 let devServerPort = 4322;
 const intentionallyStoppedProcesses = new WeakSet<ChildProcess>();
+const PREVIEW_IDLE_MS = 10 * 60_000;
+let lastPreviewActivity = 0;
+let idleCheck: ReturnType<typeof setInterval> | null = null;
 const BLOG_PREVIEW_SLUG = "cms-preview";
+
+export function touchPreview(): void {
+  lastPreviewActivity = Date.now();
+}
+
+export function previewRecentlyUsed(): boolean {
+  return Date.now() - lastPreviewActivity < PREVIEW_IDLE_MS;
+}
+
+function watchPreviewIdle(): void {
+  if (idleCheck) return;
+  idleCheck = setInterval(() => {
+    if (!devProcess || previewRecentlyUsed()) return;
+    console.log("[Preview] Stopping idle Astro dev server");
+    stopDevServer();
+  }, 60_000);
+  idleCheck.unref?.();
+}
 
 export function getBlogPreviewSlug(): string {
   return BLOG_PREVIEW_SLUG;
@@ -119,6 +140,8 @@ export async function startDevServer(): Promise<StartPreviewResult> {
   devServerStarting = true;
   devServerReady = false;
   devServerError = null;
+  touchPreview();
+  watchPreviewIdle();
 
   // First, sync content to landing so the dev server has current data
   await syncContentToLanding();

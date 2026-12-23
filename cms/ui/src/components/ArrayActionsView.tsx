@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import SelectField from "./SelectField";
 
 type Option = {
@@ -8,9 +8,10 @@ type Option = {
 
 interface Props {
   options: Option[];
-  onAdd: (selectedType: string | null) => void;
+  onAdd: (selectedType: string | null) => void | Promise<unknown>;
   showSelect?: boolean;
   buttonLabel?: string;
+  busyLabel?: string;
 }
 
 export default function ArrayActionsView({
@@ -18,8 +19,25 @@ export default function ArrayActionsView({
   onAdd,
   showSelect = options.length > 0,
   buttonLabel,
+  busyLabel,
 }: Props) {
   const [selected, setSelected] = useState(options[0]?.value || "");
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => () => {
+    mounted.current = false;
+  }, []);
+
+  const add = async (selectedType: string | null) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onAdd(selectedType);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const label = busy && busyLabel ? busyLabel : buttonLabel || "Agregar";
 
   if (showSelect && options.length > 0) {
     return (
@@ -33,8 +51,8 @@ export default function ArrayActionsView({
             ariaLabel="Tipo de elemento"
           />
         ) : null}
-        <button className="add-item-btn" type="button" onClick={() => onAdd(selected)}>
-          <span aria-hidden="true">+</span> {buttonLabel || "Agregar"}
+        <button className="add-item-btn" type="button" disabled={busy} aria-busy={busy} onClick={() => void add(selected)}>
+          <span aria-hidden="true">+</span> {label}
           {options.length === 1 ? ` ${options[0].label.toLowerCase()}` : ""}
         </button>
       </div>
@@ -42,8 +60,8 @@ export default function ArrayActionsView({
   }
 
   return (
-    <button className="add-item-btn" type="button" onClick={() => onAdd(null)}>
-      <span aria-hidden="true">+</span> {buttonLabel || "Agregar"}
+    <button className="add-item-btn" type="button" disabled={busy} aria-busy={busy} onClick={() => void add(null)}>
+      {busy && busyLabel ? null : <span aria-hidden="true">+</span>} {label}
     </button>
   );
 }

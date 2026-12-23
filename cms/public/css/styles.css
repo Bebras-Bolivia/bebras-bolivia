@@ -3079,10 +3079,21 @@ a:hover { text-decoration: underline; }
   margin-top: 0.5rem;
 }
 
-.add-item-btn:hover {
+.add-item-btn:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.add-item-btn:disabled {
+  cursor: progress;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.array-item-pending {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
 }
 
 /* ── Drag handle ────────────────────────────────────────── */

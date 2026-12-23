@@ -251,6 +251,7 @@ const Editor = {
       addOptions,
       componentPicker: usePicker,
       buttonLabel: this.currentFile === "navigation.json" && path === "links" ? "Crear página" : "Agregar",
+      busyLabel: this.currentFile === "navigation.json" && path === "links" ? "Creando página…" : undefined,
       description: isHomeAgeCategoryItems
         ? "Estas imágenes también aparecen alrededor del castor de la portada."
         : undefined,
@@ -451,7 +452,7 @@ const Editor = {
   async createCustomPage() {
     const title = await window.CMSModal.openInput({
       title: "Crear página",
-      subtitle: "La página se añadirá a la navegación y podrás construirla con componentes.",
+      subtitle: "Se crea inactiva: no aparece en el sitio hasta que la actives desde Navegación principal.",
       label: "Nombre de la página",
       placeholder: "Ej. Recursos para docentes",
       confirmLabel: "Crear página",
@@ -475,7 +476,7 @@ const Editor = {
         }
       }
       await window.App.renderSidebarContentTree();
-      window.Toast.success("Página creada y añadida a la navegación");
+      window.Toast.success("Página creada sin publicar. Actívala en Navegación principal cuando esté lista.");
       window.App.navigate(`/editor/custom-pages.json/${encodeURIComponent(result.page.id)}`);
       return true;
     } catch (err: SafeAny) {
@@ -613,6 +614,13 @@ const Editor = {
       const previewWork = previousPreview.catch(() => undefined).then(async () => {
         if (revision !== this.renderRevision) return;
         try {
+          const status = await window.API.previewStatus().catch(() => null);
+          if (status && !status.running) {
+            this.devServerReady = false;
+            this.previewSyncQueued = true;
+            await this.ensureDevServer();
+            return;
+          }
           await this.syncPreviewDependencies(filename);
           if (revision !== this.renderRevision) return;
           await window.API.syncPreviewDraft(filename, data);

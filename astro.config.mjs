@@ -28,7 +28,20 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     server: {
-      hmr: cmsPreviewMode ? false : undefined
+      hmr: cmsPreviewMode ? false : undefined,
+      watch: cmsPreviewMode
+        ? {
+            ignored: [
+              '**/.deployments/**',
+              '**/.dist-next-*/**',
+              '**/dist/**',
+              '**/cms/**',
+              '**/webhook/**',
+              '**/tests/**',
+              '**/public/certificados/**'
+            ]
+          }
+        : undefined
     }
   }
 });

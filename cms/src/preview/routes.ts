@@ -11,11 +11,17 @@ import {
   syncSnapshotToLanding,
   getBlogPreviewSlug,
   PreviewError,
+  touchPreview,
 } from "./service.js";
 import { getSnapshot } from "../snapshots/service.js";
 import { parseSnapshotId } from "../snapshots/id.js";
 
 export const previewRouter = Router();
+
+previewRouter.use((_req, _res, next) => {
+  touchPreview();
+  next();
+});
 
 /**
  * GET /api/preview/status
