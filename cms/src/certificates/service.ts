@@ -473,12 +473,18 @@ export async function runCertificatesSync(author: string, options: { onlyIfChang
   }
 }
 
-const AUTO_SYNC_MINUTES = Number(process.env.CERTIFICATES_SYNC_MINUTES ?? 30);
+const AUTO_SYNC_MINUTES = Number(process.env.CERTIFICATES_SYNC_MINUTES ?? 24 * 60);
+const AUTO_SYNC_CHECK_MINUTES = 60;
+
+function autoSyncIsDue() {
+  const last = Date.parse(readSetting(SYNCED_KEY) ?? '');
+  return !Number.isFinite(last) || Date.now() - last >= AUTO_SYNC_MINUTES * 60_000;
+}
 
 export function startCertificatesAutoSync() {
   if (!Number.isFinite(AUTO_SYNC_MINUTES) || AUTO_SYNC_MINUTES <= 0) return;
   const run = async () => {
-    if (!readSetting(SOURCE_KEY) || syncing) return;
+    if (!readSetting(SOURCE_KEY) || syncing || !autoSyncIsDue()) return;
     try {
       const result = await runCertificatesSync('Actualización automática', { onlyIfChanged: true });
       if (result.changed) console.log(`[Certificates] Actualización automática: ${result.received} certificados.`);
@@ -487,7 +493,7 @@ export function startCertificatesAutoSync() {
     }
   };
   setTimeout(run, 60_000);
-  setInterval(run, AUTO_SYNC_MINUTES * 60_000);
+  setInterval(run, Math.min(AUTO_SYNC_CHECK_MINUTES, AUTO_SYNC_MINUTES / 2) * 60_000);
 }
 
 async function syncCertificates(author: string, options: { onlyIfChanged?: boolean } = {}) {
